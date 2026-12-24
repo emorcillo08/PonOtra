@@ -1,11 +1,14 @@
 <!DOCTYPE html>
 <html lang="es">
 <!--
-  PON OTRA, versión 3 (24 dic 2026)
+  PON OTRA, versión 4 (24 dic 2026)
   App de DJ con videos de YouTube. Todo está en este archivo: el aspecto (CSS), la pantalla (HTML)
-  y el código (JavaScript, en 13 secciones numeradas).
+  y el código (JavaScript, en 13 secciones numeradas). Solo van aparte los datos para instalarla
+  (manifest.webmanifest) y sus íconos (carpeta icons), porque Android los pide como archivos.
 
   HISTORIAL
+  v4  24 dic 2026  Instalación en Android: los datos y los íconos de la app ahora son archivos
+                   publicados, para que se instale como app y no como acceso directo de Chrome.
   v3  24 dic 2026  Look Rótulo: portada con el nombre pintado sobre rayos y los ritmos en franjas de
                    colores, mesa de mezcla amarilla en el celular e ícono nuevo para instalarla.
   v2  24 dic 2026  Logo de Mundi al final de la página, igual que en Quincenas.
@@ -16,7 +19,7 @@
   PENDIENTE DE PROBAR
   - La búsqueda con una clave real de Google.
   - El uso en un celular. En iPhone la web no puede cambiar el volumen, así que la mezcla sale como corte.
-  - El ícono nuevo al instalarla en un iPhone y en un Android.
+  - Instalarla en un Android (que salga sin la marca de Chrome) y en un iPhone, con el ícono nuevo.
   - Cómo se comporta cuando YouTube mete un anuncio.
 -->
 <head>
@@ -26,9 +29,9 @@
 <meta name="description" content="Pide música y la app la va mezclando como un DJ, con videos de YouTube.">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#C8102E">
-<link rel="manifest">
-<link rel="icon">
-<link rel="apple-touch-icon">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400..800&family=Sansita+Swashed:wght@800..900&display=swap">
@@ -406,7 +409,7 @@ body[data-modo=portada] .generos{display:none}
 <script>
 'use strict';
 {
-const VERSION = 3;        // súbelo en cada entrega, junto con el historial de arriba
+const VERSION = 4;        // súbelo en cada entrega, junto con el historial de arriba
 
 /* ==================================================================
    1. MÚSICA DE ARRANQUE
@@ -1427,25 +1430,11 @@ if (sesion?.temas?.length > 1 && Date.now() - sesion.t < 432e5) {
   const b = $('#retomar'); b.hidden = false; b.textContent = `Seguir donde quedamos, con «${sesion.temas[0].t}»`;
   b.onclick = () => { fx.iniciar(); if (sesion.estilo?.todos?.length) { const s = sesion.estilo, g = GENEROS.find(x => x.k === s.clave); estilo = {id: ++cuentaEstilos, ...s, reserva: ordenar(s.todos), mas: null}; if (g) estilo.ritmo = g.ritmo; } fila = sesion.temas.map(t => ({...t, e: t.pedido ? undefined : estilo?.id})); decir('Seguimos.'); arrancar(); };
 }
-/* Ícono y datos para instalarla como app. Se arman aquí para que todo viva en un solo archivo. */
-const OTRA = 'M-147.7 4Q-172.9 4 -186.4 -8.7Q-199.9 -21.5 -199.9 -46.6Q-199.9 -60.4 -196.5 -72.7Q-193.1 -85 -186.9 -95.3Q-180.6 -105.6 -171.8 -113.1Q-162.9 -120.5 -151.9 -124.7Q-140.9 -128.8 -128.2 -128.8Q-125.2 -128.8 -122.1 -128.5Q-119 -128.2 -115.5 -127.3Q-125 -125.1 -132.4 -120.9Q-139.7 -116.7 -145 -110Q-150.2 -103.4 -153.5 -94.1Q-156.7 -84.8 -158.2 -72.8Q-159.8 -60.7 -159.8 -45.6Q-159.8 -25 -155.1 -17.2Q-150.4 -9.4 -142 -9.4Q-134.6 -9.4 -128.3 -15.5Q-122.1 -21.5 -117.1 -31.4Q-112.1 -41.2 -108.7 -52.7Q-105.3 -64.2 -103.6 -75.3Q-101.8 -86.3 -102 -94.6Q-102.2 -101.8 -103.8 -106.5Q-105.3 -111.3 -109 -111.3Q-112.7 -111.3 -115.2 -106.8Q-117.7 -102.3 -118.8 -95.7Q-119.9 -89.1 -119.9 -82.4Q-119.5 -75.8 -117.6 -70Q-115.6 -64.2 -111.2 -62.9Q-114.5 -58 -119.6 -55.4Q-124.7 -52.8 -129.8 -52.8Q-137.5 -52.8 -143.2 -57.6Q-148.8 -62.4 -148.9 -74.3Q-148.9 -81.7 -146.6 -89.9Q-144.3 -98.1 -139.2 -105.3Q-134 -112.6 -125.7 -117.1Q-117.3 -121.6 -105.5 -121.6Q-92.5 -121.6 -83.9 -115.9Q-75.3 -110.2 -71 -100.5Q-66.7 -90.7 -66.5 -78.6Q-66.1 -67.9 -69.2 -56.5Q-72.2 -45.1 -78.7 -34.3Q-85.1 -23.6 -94.9 -14.9Q-104.6 -6.3 -117.8 -1.1Q-130.9 4 -147.7 4ZM-34.7 3.7Q-44.8 3.7 -51.9 -1.5Q-59 -6.6 -59 -16.7Q-59 -20.4 -58.2 -25.9Q-57.5 -31.3 -56.5 -37.4Q-55.5 -43.4 -54.4 -48.9Q-53.3 -54.5 -52.7 -58L-47.2 -85.6H-57.5L-56.8 -91.1Q-45.4 -94.4 -33.9 -100.2Q-22.4 -106 -10.9 -114.3H-1.4L-6 -93.8H8.4L6.7 -85.6H-7.3L-17.6 -30.9Q-17.8 -28.5 -18.1 -26.2Q-18.5 -23.9 -18.5 -21.7Q-18.5 -14.5 -14.9 -12.7Q-11.3 -10.9 -5.6 -12.1Q-8.6 -5.3 -13.3 -1.9Q-18.1 1.5 -23.7 2.6Q-29.3 3.7 -34.7 3.7ZM-4.1 4 14.8 -93.8 48.1 -97.9 45 -79.5Q49.4 -88.7 56.5 -93.1Q63.6 -97.5 73.9 -97.5Q85.3 -97.5 91.5 -92Q97.8 -86.5 97.8 -75.4Q97.8 -63.1 90.3 -55.4Q82.9 -47.7 71.3 -47.7Q67.8 -47.7 64.4 -48.5Q61 -49.3 59.2 -51.2Q62.7 -55.6 65 -62.7Q67.3 -69.9 67.3 -75.6Q67.3 -78.6 66.3 -81Q65.4 -83.4 62.1 -83.4Q59.9 -83.4 57.7 -81.9Q55.5 -80.4 53.5 -77.1Q51.4 -73.8 49.7 -68.4Q47.9 -62.9 46.6 -54.8L37.8 0ZM123.9 3.7Q113.3 3.7 106.4 -0.8Q99.5 -5.3 96.1 -13.5Q92.8 -21.7 92.8 -32.9Q92.8 -46.9 97.2 -58.7Q101.7 -70.5 109.7 -79.2Q117.7 -88 128.2 -92.7Q138.6 -97.5 150.8 -97.5Q160.5 -97.5 170.5 -94L201.9 -97.9L189.1 -29.4Q188.9 -28 188.5 -25.8Q188.1 -23.6 188.1 -21.7Q188.1 -18 190.3 -14.8Q192.6 -11.6 197.7 -11.2Q196.1 -6.1 191.8 -2.8Q187.6 0.6 182.3 2.1Q176.9 3.7 171.8 3.7Q165.5 3.7 159.9 1.1Q154.3 -1.5 151.9 -6.8Q147.1 -2 140.1 0.8Q133.1 3.7 123.9 3.7ZM136.3 -8.3Q140.7 -8.3 143.5 -11.8Q146.4 -15.3 147.9 -20.2Q149.5 -25.2 150.2 -29.6L159.6 -83.7Q157.4 -85.2 155.4 -85.8Q153.4 -86.5 151.7 -86.5Q146.6 -86.5 142.9 -81.6Q139.2 -76.7 136.7 -68.8Q134.2 -60.9 132.8 -51.9Q131.5 -42.9 130.9 -34.4Q130.4 -25.9 130.4 -20.1Q130.4 -16 131.4 -12.1Q132.4 -8.3 136.3 -8.3Z';      // la palabra «Otra» en Sansita Swashed, ya dibujada para no depender de la letra
-const icono = escala => `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><path fill="#C8102E" d="M0 0h512v512H0z"/><path fill="#A50B24" d="M256 270L676 270L665 363zM256 270L634 452L584 531zM256 270L517 598L438 648zM256 270L349 679L256 690zM256 270L162 679L73 648zM256 270L-5 598L-72 531zM256 270L-122 452L-153 363zM256 270L-164 270L-153 176zM256 270L-122 87L-72 8zM256 270L-5 -58L73 -108zM256 270L162 -139L255 -150zM256 270L349 -139L438 -108zM256 270L517 -58L584 8zM256 270L634 87L665 176z"/><path fill="#FFCB05" d="M0 372 512 318V512H0z"/><path fill="#FFFCF3" d="M0 398 512 344V512H0z"/><path fill="#0B3D91" d="M0 410 512 356V512H0z"/><g transform="rotate(-6 256 256) translate(256 ${250 + 54 * escala}) scale(${escala})"><path fill="#1A0A10" stroke="#1A0A10" stroke-width="14" stroke-linejoin="round" d="${OTRA}"/><path fill="#1A0A10" d="${OTRA}" transform="translate(12 12)"/><path fill="#FFCB05" d="${OTRA}"/></g></svg>`;
-async function vestir() {
-  const dibujo = async escala => { const im = new Image(); im.src = 'data:image/svg+xml,' + encodeURIComponent(icono(escala)); await im.decode(); return im; };
-  const entero = await dibujo(1), recortable = await dibujo(.82);      // Android recorta el segundo en círculo: la palabra va más chica
-  $('link[rel=icon]').href = entero.src;
-  const png = (n, im = entero) => { const c = document.createElement('canvas'); c.width = c.height = n; c.getContext('2d').drawImage(im, 0, 0, n, n); return c.toDataURL('image/png'); };
-  $('link[rel=apple-touch-icon]').href = png(192);
-  const aqui = location.origin + location.pathname;
-  const icons = [192, 512].flatMap(n => ['any', 'maskable'].map(purpose => ({src: png(n, purpose === 'maskable' ? recortable : entero), sizes: `${n}x${n}`, type: 'image/png', purpose})));
-  $('link[rel=manifest]').href = URL.createObjectURL(new Blob([JSON.stringify({name: 'Pon Otra', short_name: 'Pon Otra', lang: 'es', id: aqui, start_url: aqui, scope: aqui, display: 'standalone', background_color: '#C8102E', theme_color: '#C8102E', icons})], {type: 'application/manifest+json'}));
-}
-
 const EN_LA_WEB = /^https?:$/.test(location.protocol);      // YouTube no funciona en un archivo suelto
 $('#version').textContent = VERSION;
 moverFader(0); pintar();
 decir(EN_LA_WEB ? '' : 'Abre la app desde su dirección web. Como archivo suelto, YouTube no deja poner los videos.', !EN_LA_WEB);
-if (EN_LA_WEB) { cargarYouTube().catch(() => {}); vestir().catch(() => {}); }
+if (EN_LA_WEB) cargarYouTube().catch(() => {});
 }
 
 </script>

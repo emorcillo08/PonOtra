@@ -1,6 +1,6 @@
-# Publicación de Pon Otra en Netlify: solo se publica la app, sin las pruebas.
+# Publicación de Pon Otra en Netlify: se publican la app, su manifest y sus íconos, sin las pruebas.
 [build]
-  command = "mkdir -p www && cp index.html www/"
+  command = "mkdir -p www && cp -r index.html manifest.webmanifest icons www/"
   publish = "www"
 
 # La página siempre se revisa, para que las versiones nuevas lleguen al abrir la app.

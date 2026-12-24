@@ -6,7 +6,9 @@ App web que hace de DJ con videos de YouTube. Pides música por texto, voz o bot
 
 | Archivo | Para qué sirve |
 |---|---|
-| `index.html` | La app completa, en un solo archivo. Arriba trae la versión, el historial y lo pendiente de probar |
+| `index.html` | La app completa: aspecto, pantalla y código. Arriba trae la versión, el historial y lo pendiente de probar |
+| `manifest.webmanifest` | Datos para instalarla como app en el celular: nombre, colores e íconos |
+| `icons/` | El ícono «Otra» en PNG: 192, 512 y uno de 512 que Android puede recortar |
 | `pruebas.py` | Pruebas automáticas con un YouTube simulado. No se publican en la web |
 | `netlify.toml` | Publicación en Netlify |
 
@@ -24,4 +26,4 @@ python3 pruebas.py index.html
 
 ## Actualizar
 
-Los cambios se hacen y se prueban primero en Claude. Luego se sube el `index.html` nuevo a `main` y Netlify publica solo.
+Los cambios se hacen y se prueban primero en Claude. Luego se suben los archivos que cambiaron a `main` y Netlify publica solo.

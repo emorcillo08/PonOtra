@@ -3,15 +3,16 @@
 PRUEBAS DE PON OTRA, con un YouTube simulado.
 
 Uso (guarda este archivo como pruebas.py):
-    python3 pruebas.py pon-otra-v3.html          muestra solo lo que falla y el total
-    python3 pruebas.py pon-otra-v3.html -v       muestra todo
-    python3 pruebas.py pon-otra-v3.html 3 7      corre solo esas partes
+    python3 pruebas.py pon-otra-v4.html          muestra solo lo que falla y el total
+    python3 pruebas.py pon-otra-v4.html -v       muestra todo
+    python3 pruebas.py pon-otra-v4.html 3 7      corre solo esas partes
 
+Junto al HTML deben estar manifest.webmanifest, la carpeta icons y netlify.toml.
 Necesita Python con playwright y un Chrome o Chromium. No usa internet.
 OJO: aquí YouTube y su buscador son imitaciones. Pasar estas pruebas no demuestra
 que un video real suene ni que la búsqueda real responda igual.
 """
-import base64, io, json, math, re, struct, sys, unicodedata, urllib.parse
+import base64, io, json, math, re, shutil, struct, subprocess, sys, tempfile, unicodedata, urllib.parse
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -87,6 +88,8 @@ def abrir_navegador(p):
         try: return p.chromium.launch(args=a, **({'executable_path': ruta} if ruta else {}))
         except Exception as e: ult = e
     raise ult
+CARPETA = Path('.')      # donde está el HTML que se prueba, con el manifest y los íconos al lado
+TIPOS = {'.webmanifest': 'application/manifest+json', '.png': 'image/png'}
 class Caso:
     def __init__(s, nav, html, w=1280, h=720, cel=False, cfg=None, api=None, ajustes=None):
         s.c = nav.new_context(viewport={'width': w, 'height': h}, has_touch=cel, is_mobile=cel, locale='es-PA', timezone_id='America/Panama'); s.g = s.c.new_page(); s.err = []
@@ -95,7 +98,10 @@ class Caso:
         if ajustes: s.g.add_init_script(f"localStorage.getItem('ponotra.ajustes')||localStorage.setItem('ponotra.ajustes',{json.dumps(json.dumps(ajustes))})")
         def ruta(r):
             u = r.request.url; q = urllib.parse.urlparse(u)
-            if u.startswith('https://ponotra.test/'): return r.fulfill(body=html, content_type='text/html; charset=utf-8') if q.path == '/' else r.fulfill(status=404, body='')
+            if u.startswith('https://ponotra.test/'):
+                if q.path == '/': return r.fulfill(body=html, content_type='text/html; charset=utf-8')
+                f = CARPETA / q.path[1:]
+                return r.fulfill(body=f.read_bytes(), content_type=TIPOS[f.suffix]) if f.suffix in TIPOS and f.is_file() else r.fulfill(status=404, body='')
             if 'youtube.com/iframe_api' in u: return r.fulfill(body=YT, content_type='text/javascript')
             if 'googleapis.com/youtube' in u and api:
                 st, j = api(q.path.split('/')[-1], dict(urllib.parse.parse_qsl(q.query))); return r.fulfill(status=st, body=json.dumps(j), content_type='application/json', headers={'access-control-allow-origin': '*'})
@@ -208,19 +214,39 @@ def p10(C, ver):
         ver(n + ': los 11 ritmos se ven sin bajar y se pueden tocar', len(r) == 11 and all(a >= 44 and v and t for _, a, v, t in r), r); c.cerrar(ver)
     c = C(w=360, h=640, cel=True); c.ritmo('Salsa'); r = c.js("""()=>{const L=s=>{const m=s.match(/[\\d.]+/g).slice(0,3).map(x=>{x/=255;return x<=.03928?x/12.92:((x+.055)/1.055)**2.4});return .2126*m[0]+.7152*m[1]+.0722*m[2]};return ['#mezclar','#pausa'].map(q=>{const e=document.querySelector(q),a=L(getComputedStyle(e).color),b=L(getComputedStyle(e,'::before').backgroundColor);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)})}"""); ver('los botones de la mesa amarilla se leen bien', min(r) > 4.5, r)
     c.js("document.querySelector('.mesa').scrollIntoView({behavior:'instant',block:'center'})"); c.g.click('#mezclar'); c.hasta('mezclando'); ver('y mezclan', True); c.cerrar(ver)
-    c = C(); c.esperar(500); m = c.js("""async()=>{const m=await (await fetch(document.querySelector('link[rel=manifest]').href)).json(),r=[];for(const i of m.icons){const im=new Image();im.src=i.src;await im.decode();const c=document.createElement('canvas');c.width=c.height=im.width;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(im,0,0);const d=x.getImageData(0,0,c.width,c.height).data;let lejos=0,am=0;const n=c.width;for(let y=0;y<n*.6;y++)for(let q=0;q<n;q++){const p=(y*n+q)*4;if(d[p]>240&&d[p+1]>190&&d[p+2]<40){am++;lejos=Math.max(lejos,Math.hypot(q-n/2,y-n/2)/n)}}r.push([im.width+'x'+im.height===i.sizes,i.purpose,am/n/n,lejos,d[3]])}return {n:m.name,d:m.display,r,apple:document.querySelector('link[rel=apple-touch-icon]').href.startsWith('data:image/png')}}""")
-    ver('se puede instalar, con ícono de 192 y 512', m['n'] == 'Pon Otra' and m['d'] == 'standalone' and m['apple'] and len(m['r']) == 4 and all(x[0] and x[4] == 255 and x[2] > .05 for x in m['r']), m)
+    c = C(); c.esperar(500); m = c.js("""async()=>{const m=await (await fetch(document.querySelector('link[rel=manifest]').href)).json(),r=[];for(const i of m.icons){const im=new Image();im.src=i.src;await im.decode();const c=document.createElement('canvas');c.width=c.height=im.width;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(im,0,0);const d=x.getImageData(0,0,c.width,c.height).data;let lejos=0,am=0;const n=c.width;for(let y=0;y<n*.6;y++)for(let q=0;q<n;q++){const p=(y*n+q)*4;if(d[p]>240&&d[p+1]>190&&d[p+2]<40){am++;lejos=Math.max(lejos,Math.hypot(q-n/2,y-n/2)/n)}}r.push([im.width+'x'+im.height===i.sizes,i.purpose,am/n/n,lejos,d[3]])}return {n:m.name,d:m.display,r,apple:new URL(document.querySelector('link[rel=apple-touch-icon]').href).pathname}}""")
+    ver('se puede instalar, con ícono de 192 y 512', m['n'] == 'Pon Otra' and m['d'] == 'standalone' and m['apple'] == '/icons/icon-192.png' and len(m['r']) == 3 and all(x[0] and x[4] == 255 and x[2] > .05 for x in m['r']), m)
     ver('en Android el recorte en círculo no corta la palabra', all(x[3] <= .4 for x in m['r'] if x[1] == 'maskable'), m); c.cerrar(ver)
 
+def p11(C, ver):
+    "Instalación como app"
+    archivos = ['manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png']
+    for a in archivos: ver(a + ' existe', (CARPETA / a).is_file())
+    m = json.loads((CARPETA / 'manifest.webmanifest').read_text('utf-8'))
+    pide = {'name': 'Pon Otra', 'short_name': 'Pon Otra', 'lang': 'es', 'id': '/', 'start_url': '/', 'scope': '/', 'display': 'standalone', 'background_color': '#C8102E', 'theme_color': '#C8102E'}
+    ver('el manifest trae los datos de la app', {k: m.get(k) for k in pide} == pide, m)
+    ver('y apunta a los tres íconos', sorted((i['src'], i['purpose']) for i in m['icons']) == [('/icons/icon-192.png', 'any'), ('/icons/icon-512.png', 'any'), ('/icons/maskable-512.png', 'maskable')], m['icons'])
+    c = C(); r = c.js("""async()=>{const r={};for(const n of ['manifest','icon','apple-touch-icon']){const u=document.querySelector(`link[rel=${n}]`).href;r[n]=[new URL(u).pathname,(await fetch(u)).status]}return r}""")
+    ver('la página enlaza archivos que sí abren', r == {'manifest': ['/manifest.webmanifest', 200], 'icon': ['/icons/icon-192.png', 200], 'apple-touch-icon': ['/icons/icon-192.png', 200]}, r)
+    e = c.c.new_cdp_session(c.g).send('Page.getInstallabilityErrors')['installabilityErrors']; e = [x['errorId'] for x in e if x['errorId'] not in ('in-incognito', 'not-from-secure-origin')]      # propios de esta prueba: ventana privada y dirección simulada
+    ver('Chrome la acepta para instalar', not e, e); c.cerrar(ver)
+    # Se corre el mismo comando que usa Netlify, en una copia aparte, y se mira qué quedó para publicar
+    orden = re.search(r'^\s*command = "(.*)"$', (CARPETA / 'netlify.toml').read_text('utf-8'), re.M)[1]
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); shutil.copy(CARPETA / 'manifest.webmanifest', d); shutil.copytree(CARPETA / 'icons', d / 'icons'); (d / 'index.html').write_text('app', 'utf-8'); (d / 'pruebas.py').write_text('', 'utf-8')
+        s = subprocess.run(orden, shell=True, cwd=d, capture_output=True, text=True); hay = sorted(str(f.relative_to(d / 'www')) for f in (d / 'www').rglob('*') if f.is_file())
+        ver('netlify.toml publica la app, el manifest y los íconos, y nada más', s.returncode == 0 and hay == sorted(['index.html'] + archivos), [hay, s.stderr])
+
 def main():
+    global CARPETA
     a = sys.argv[1:]; v = '-v' in a; partes = {int(x) for x in a if x.isdigit()}; arch = [Path(x) for x in a if x.endswith(('.html', '.htm'))]
     if not arch: arch = sorted(Path('.').glob('pon-otra-v*.html'), key=lambda f: int(re.search(r'v(\d+)', f.name)[1]))[-1:]
-    if not arch: sys.exit('Dime qué archivo probar: python3 pruebas.py pon-otra-v3.html')
-    html = arch[0].read_text('utf-8'); html, n = re.subn(r'\}\s*</script>\s*</body>', lambda _: GANCHO + '\n}\n</script>\n</body>', html); assert n == 1, 'No encontré el final del código para enganchar las pruebas'
+    if not arch: sys.exit('Dime qué archivo probar: python3 pruebas.py pon-otra-v4.html')
+    CARPETA = arch[0].resolve().parent; html = arch[0].read_text('utf-8'); html, n = re.subn(r'\}\s*</script>\s*</body>', lambda _: GANCHO + '\n}\n</script>\n</body>', html); assert n == 1, 'No encontré el final del código para enganchar las pruebas'
     print('Probando', arch[0].name); bien, mal = 0, []
     with sync_playwright() as p:
         nav = abrir_navegador(p)
-        for i, f in enumerate((p1, p2, p3, p4, p5, p6, p7, p8, p9, p10), 1):
+        for i, f in enumerate((p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11), 1):
             if partes and i not in partes: continue
             print(f'{i}. {f.__doc__}', flush=True)
             def ver(nombre, ok, det=''):
