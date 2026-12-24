@@ -1,11 +1,12 @@
 <!DOCTYPE html>
 <html lang="es">
 <!--
-  PON OTRA, versión 1 (24 dic 2026)
+  PON OTRA, versión 2 (24 dic 2026)
   App de DJ con videos de YouTube. Todo está en este archivo: el aspecto (CSS), la pantalla (HTML)
   y el código (JavaScript, en 13 secciones numeradas).
 
   HISTORIAL
+  v2  24 dic 2026  Logo de Mundi al final de la página, igual que en Quincenas.
   v1  24 dic 2026  Primera versión: dos platos, mezcla a mano, cambio automático con efecto,
                    pedidos por texto, voz y botones, fila, efectos de DJ, búsqueda en YouTube
                    con clave propia y 78 canciones de arranque.
@@ -167,6 +168,7 @@ h2{font:800 25px/1.1 var(--titulo)}
 #ajustes input[type=range]::-webkit-slider-runnable-track{background:var(--tinta)}
 #estadoClave{font-weight:600;margin-top:10px}
 .nota{font-size:14.5px}
+#ajustes .firma{display:block;width:230px;max-width:100%;height:auto;margin:30px auto 0}
 
 /* Pie: aquí se pide */
 footer{background:var(--tinta);padding:9px 12px 12px;display:grid;gap:9px}
@@ -345,6 +347,7 @@ body[data-modo=portada] .generos{display:none}
 
       <p class="nota">Pon Otra, versión <span id="version"></span>. Usa los servicios de la API de YouTube. <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">Términos de YouTube</a> y <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">privacidad de Google</a>. La clave y la fila se guardan solo en este navegador.</p>
     </div>
+    <img class="firma" src="data:image/webp;base64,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" width="373" height="134" alt="Mundi, Edmundo Morcillo">
   </section>
 </main>
 
@@ -361,7 +364,7 @@ body[data-modo=portada] .generos{display:none}
 <script>
 'use strict';
 {
-const VERSION = 1;        // súbelo en cada entrega, junto con el historial de arriba
+const VERSION = 2;        // súbelo en cada entrega, junto con el historial de arriba
 
 /* ==================================================================
    1. MÚSICA DE ARRANQUE

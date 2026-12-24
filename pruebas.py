@@ -3,9 +3,9 @@
 PRUEBAS DE PON OTRA, con un YouTube simulado.
 
 Uso (guarda este archivo como pruebas.py):
-    python3 pruebas.py pon-otra-v1.html          muestra solo lo que falla y el total
-    python3 pruebas.py pon-otra-v1.html -v       muestra todo
-    python3 pruebas.py pon-otra-v1.html 3 7      corre solo esas partes
+    python3 pruebas.py pon-otra-v2.html          muestra solo lo que falla y el total
+    python3 pruebas.py pon-otra-v2.html -v       muestra todo
+    python3 pruebas.py pon-otra-v2.html 3 7      corre solo esas partes
 
 Necesita Python con playwright y un Chrome o Chromium. No usa internet.
 OJO: aquí YouTube y su buscador son imitaciones. Pasar estas pruebas no demuestra
@@ -180,7 +180,10 @@ def p8(C, ver):
     "Pantallas y reglas de YouTube"
     M = """()=>{const P=document.querySelector('#pista'),z=P.getBoundingClientRect();return {v:[...document.querySelectorAll('.video')].map(v=>{const b=v.getBoundingClientRect();let t=0;for(let i=1;i<10;i++)for(let j=1;j<10;j++){const x=b.left+b.width*i/10,y=b.top+b.height*j/10;if(y<z.top+1||y>z.bottom-1)continue;const e=document.elementFromPoint(x,y);if(!e||!v.contains(e))t++}return [b.width,b.height,t]}),d:document.documentElement.scrollWidth-innerWidth+P.scrollWidth-P.clientWidth,s:document.fonts.size}}"""
     for n, w, h, cel in [('celular chico', 360, 640, 1), ('celular', 390, 760, 1), ('celular grande', 412, 840, 1), ('celular acostado', 844, 390, 1), ('tableta', 800, 1180, 1), ('laptop', 1280, 620, 0), ('monitor', 1440, 800, 0), ('tele', 1920, 1080, 0)]:
-        c = C(w=w, h=h, cel=bool(cel)); d0 = c.js(M)['d']; c.ritmo('Navidad'); r = c.js(M); ver(n + ': videos de 200 px o más', all(a >= 200 and b >= 200 for a, b, _ in r['v']), r['v']); ver(n + ': nada tapa los videos', all(t == 0 for *_, t in r['v']), r['v']); ver(n + ': nada se sale de la pantalla', d0 <= 0 and r['d'] <= 0, (d0, r['d'])); c.cerrar(ver)
+        c = C(w=w, h=h, cel=bool(cel)); d0 = c.js(M)['d']; c.ritmo('Navidad'); r = c.js(M); ver(n + ': videos de 200 px o más', all(a >= 200 and b >= 200 for a, b, _ in r['v']), r['v']); ver(n + ': nada tapa los videos', all(t == 0 for *_, t in r['v']), r['v']); ver(n + ': nada se sale de la pantalla', d0 <= 0 and r['d'] <= 0, (d0, r['d']))
+        c.js("document.querySelector('.firma').scrollIntoView({behavior:'instant',block:'center'})"); c.esperar(150)
+        f = c.js("()=>{const i=document.querySelector('.firma'),b=i.getBoundingClientRect(),z=document.querySelector('#pista').getBoundingClientRect();return {carga:i.complete&&i.naturalWidth===373,ancho:b.width,razon:b.width/b.height,cabe:b.left>=0&&b.right<=innerWidth&&b.top>=z.top&&b.bottom<=z.bottom}}")
+        ver(n + ': el logo carga, se ve completo y sin deformarse', f['carga'] and f['ancho'] >= 200 and abs(f['razon'] - 373 / 134) < .05 and f['cabe'], f); c.cerrar(ver)
     c = C(w=390, h=760, cel=True, cfg={'dur': 16}); c.ritmo('Salsa')
     for _ in range(2): c.esperar(500); c.js("document.querySelector('#ajustes').scrollIntoView({behavior:'instant'})"); c.hasta('cambiando'); c.hasta('sonando')
     ver('el video que arranca solo queda a la vista, aunque estés más abajo', min(c.js('__yt.visto')) >= 60, c.js('__yt.visto')); c.cerrar(ver)
@@ -201,7 +204,7 @@ def p9(C, ver):
 def main():
     a = sys.argv[1:]; v = '-v' in a; partes = {int(x) for x in a if x.isdigit()}; arch = [Path(x) for x in a if x.endswith(('.html', '.htm'))]
     if not arch: arch = sorted(Path('.').glob('pon-otra-v*.html'), key=lambda f: int(re.search(r'v(\d+)', f.name)[1]))[-1:]
-    if not arch: sys.exit('Dime qué archivo probar: python3 pruebas.py pon-otra-v1.html')
+    if not arch: sys.exit('Dime qué archivo probar: python3 pruebas.py pon-otra-v2.html')
     html = arch[0].read_text('utf-8'); html, n = re.subn(r'\}\s*</script>\s*</body>', lambda _: GANCHO + '\n}\n</script>\n</body>', html); assert n == 1, 'No encontré el final del código para enganchar las pruebas'
     print('Probando', arch[0].name); bien, mal = 0, []
     with sync_playwright() as p:
