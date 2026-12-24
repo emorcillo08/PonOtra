@@ -3,9 +3,9 @@
 PRUEBAS DE PON OTRA, con un YouTube simulado.
 
 Uso (guarda este archivo como pruebas.py):
-    python3 pruebas.py pon-otra-v4.html          muestra solo lo que falla y el total
-    python3 pruebas.py pon-otra-v4.html -v       muestra todo
-    python3 pruebas.py pon-otra-v4.html 3 7      corre solo esas partes
+    python3 pruebas.py pon-otra-v5.html          muestra solo lo que falla y el total
+    python3 pruebas.py pon-otra-v5.html -v       muestra todo
+    python3 pruebas.py pon-otra-v5.html 3 7      corre solo esas partes
 
 Junto al HTML deben estar manifest.webmanifest, la carpeta icons y netlify.toml.
 Necesita Python con playwright y un Chrome o Chromium. No usa internet.
@@ -60,7 +60,8 @@ BLADES = [('Pedro Navaja', 'Willie Colón & Rubén Blades - Topic', 'PT7M23S', 1
 BASE = {}
 def meter(pre, lista):
     ids = [f'{pre}{i:08d}' for i in range(len(lista))]; BASE.update(zip(ids, lista)); return ids
-LISTAS = {'salsa romantica': meter('sal', SALSA), 'pedro navaja': meter('ped', PEDRO), 'ruben blades': meter('bla', BLADES)}
+MALUMA = [('Maluma - Borró Cassette (Official Video)', 'MalumaVEVO', 'PT3M37S', 9e8), ('Borró Cassette', 'Maluma - Topic', 'PT3M27S', 6e7), ('Maluma - Borró Cassette (Letra)', 'Letras', 'PT3M28S', 3e6), ('Maluma - Borró Cassette (Audio)', 'MalumaVEVO', 'PT3M27S', 9e6), ('Maluma - El Perdedor (Official Video)', 'MalumaVEVO', 'PT3M29S', 8e8)]
+LISTAS = {'salsa romantica': meter('sal', SALSA), 'pedro navaja': meter('ped', PEDRO), 'ruben blades': meter('bla', BLADES), 'maluma borro casete': meter('mal', MALUMA)}
 SIN_PERMISO, FUERA_DE_PANAMA = LISTAS['ruben blades'][9], LISTAS['ruben blades'][10]
 sin_tildes = lambda t: unicodedata.normalize('NFD', t).encode('ascii', 'ignore').decode().lower()
 class Buscador:
@@ -238,16 +239,36 @@ def p11(C, ver):
         s = subprocess.run(orden, shell=True, cwd=d, capture_output=True, text=True); hay = sorted(str(f.relative_to(d / 'www')) for f in (d / 'www').rglob('*') if f.is_file())
         ver('netlify.toml publica la app, el manifest y los íconos, y nada más', s.returncode == 0 and hay == sorted(['index.html'] + archivos), [hay, s.stderr])
 
+# Un micrófono que hace lo que diga window.__guion: tandas de resultados, error, pausa del video o no terminar nunca
+MIC = """window.SpeechRecognition=window.webkitSpeechRecognition=class{
+  start(){const g=window.__guion,e=ms=>new Promise(r=>setTimeout(r,ms));if(g.revienta)throw new Error('ocupado');(async()=>{await e(50);this.onstart?.();if(g.pausa){await e(80);__yt.j.forEach(j=>j.s===1&&j.pauseVideo())}
+    for(const r of g.r||[]){await e(120);this.onresult?.({results:r.map(t=>Object.assign([{transcript:t,confidence:0}],{isFinal:true}))})}
+    if(g.colgado)return;if(g.error)this.onerror?.({error:g.error});await e(80);this.onend?.();if(g.tarde){await e(50);this.onresult?.({results:[[{transcript:g.tarde}]]});this.onend?.()}})()}
+  stop(){} abort(){}}"""
+def p12(C, ver):
+    "Pedir con la voz en el celular"
+    api = Buscador(); c = C(w=390, h=760, cel=True, api=api, ajustes={'clave': 'buena'}); c.g.add_init_script(MIC)
+    def dictar(ms=1300, **g):
+        c.g.reload(); c.esperar(250); c.ritmo('Salsa'); c.js('g=>window.__guion=g', g); c.g.click('#mic'); c.esperar(ms); return c.plato(2)['tema']
+    F = 'Maluma borró casete'
+    for n, g in [('dictado normal', {'r': [['Maluma'], [F]]}), ('un final vacío no borra lo escuchado', {'r': [[F], ['']]}), ('la frase que llega por partes no se repite', {'r': [['Maluma'], ['Maluma', 'Maluma borró'], ['Maluma', 'Maluma borró', F]]}), ('la frase que llega doble no se repite', {'r': [[F, F]]}), ('un error después de oírte no pierde el pedido', {'r': [[F]], 'error': 'network'}), ('si el celular pausa el video al dictar, vuelve', {'r': [[F]], 'pausa': 1})]:
+        s = dictar(**g); ver(n + ': la canción queda en el segundo plato', s == 'Borró Cassette' and 'es la próxima' in c.dice(), [s, c.dice()]); ver(n + ': la primera sigue sonando', c.modo() == 'sonando' and c.js('__yt.j[0].s') == 1 and c.plato(1)['rol'] == 'Suena', c.modo())
+    s = dictar(6000, r=[[F]], colgado=1); ver('si el micrófono no termina, se cierra solo y hace el pedido', s == 'Borró Cassette' and not c.js("document.querySelector('#mic').classList.contains('oye')"), [s, c.dice()])
+    dictar(r=[[F]], tarde='otra cosa'); ver('lo que llega tarde no repite ni cambia el pedido', c.plato(2)['tema'] == 'Borró Cassette' and c.g.input_value('#texto') == '', c.g.input_value('#texto'))
+    for g, d in [({}, 'No te escuché'), ({'error': 'no-speech'}, 'No te escuché'), ({'error': 'network'}, 'sin conexión'), ({'error': 'audio-capture'}, 'otra app'), ({'error': 'aborted'}, 'Se cortó'), ({'error': 'not-allowed'}, 'permiso'), ({'revienta': 1}, 'Se cortó')]:
+        dictar(700, **g); ver(f'sin pedido, siempre avisa: {g or "silencio"}', d in c.dice() and c.modo() == 'sonando', c.dice())
+    c.js("()=>window.__guion={r:[['pon la bilirrubina'],['pon la',' bilirrubina']]}"); c.g.click('#mic'); c.esperar(1000); ver('en la computadora, los trozos se unen', 'La Bilirrubina' in c.dice() or 'la bilirrubina' in c.dice().lower(), c.dice()); c.cerrar(ver)
+
 def main():
     global CARPETA
     a = sys.argv[1:]; v = '-v' in a; partes = {int(x) for x in a if x.isdigit()}; arch = [Path(x) for x in a if x.endswith(('.html', '.htm'))]
     if not arch: arch = sorted(Path('.').glob('pon-otra-v*.html'), key=lambda f: int(re.search(r'v(\d+)', f.name)[1]))[-1:]
-    if not arch: sys.exit('Dime qué archivo probar: python3 pruebas.py pon-otra-v4.html')
+    if not arch: sys.exit('Dime qué archivo probar: python3 pruebas.py pon-otra-v5.html')
     CARPETA = arch[0].resolve().parent; html = arch[0].read_text('utf-8'); html, n = re.subn(r'\}\s*</script>\s*</body>', lambda _: GANCHO + '\n}\n</script>\n</body>', html); assert n == 1, 'No encontré el final del código para enganchar las pruebas'
     print('Probando', arch[0].name); bien, mal = 0, []
     with sync_playwright() as p:
         nav = abrir_navegador(p)
-        for i, f in enumerate((p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11), 1):
+        for i, f in enumerate((p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12), 1):
             if partes and i not in partes: continue
             print(f'{i}. {f.__doc__}', flush=True)
             def ver(nombre, ok, det=''):
