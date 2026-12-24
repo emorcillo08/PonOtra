@@ -231,7 +231,8 @@ def p11(C, ver):
     e = c.c.new_cdp_session(c.g).send('Page.getInstallabilityErrors')['installabilityErrors']; e = [x['errorId'] for x in e if x['errorId'] not in ('in-incognito', 'not-from-secure-origin')]      # propios de esta prueba: ventana privada y dirección simulada
     ver('Chrome la acepta para instalar', not e, e); c.cerrar(ver)
     # Se corre el mismo comando que usa Netlify, en una copia aparte, y se mira qué quedó para publicar
-    orden = re.search(r'^\s*command = "(.*)"$', (CARPETA / 'netlify.toml').read_text('utf-8'), re.M)[1]
+    conf = (CARPETA / 'netlify.toml').read_text('utf-8'); orden = re.search(r'^\s*command = "(.*)"$', conf, re.M)[1]
+    ver('netlify.toml entrega el manifest con su tipo', bool(re.search(r'for = "/manifest\.webmanifest"\s+\[headers\.values\]\s+Content-Type = "application/manifest\+json"', conf)))
     with tempfile.TemporaryDirectory() as d:
         d = Path(d); shutil.copy(CARPETA / 'manifest.webmanifest', d); shutil.copytree(CARPETA / 'icons', d / 'icons'); (d / 'index.html').write_text('app', 'utf-8'); (d / 'pruebas.py').write_text('', 'utf-8')
         s = subprocess.run(orden, shell=True, cwd=d, capture_output=True, text=True); hay = sorted(str(f.relative_to(d / 'www')) for f in (d / 'www').rglob('*') if f.is_file())

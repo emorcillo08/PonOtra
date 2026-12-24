@@ -11,3 +11,9 @@
     Cache-Control = "no-cache"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
+
+# Netlify no reconoce el manifest por su nombre: aquí se le dice al navegador qué tipo de archivo es.
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Content-Type = "application/manifest+json"
