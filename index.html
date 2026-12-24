@@ -1,0 +1,1405 @@
+<!DOCTYPE html>
+<html lang="es">
+<!--
+  PON OTRA, versión 1 (24 dic 2026)
+  App de DJ con videos de YouTube. Todo está en este archivo: el aspecto (CSS), la pantalla (HTML)
+  y el código (JavaScript, en 13 secciones numeradas).
+
+  HISTORIAL
+  v1  24 dic 2026  Primera versión: dos platos, mezcla a mano, cambio automático con efecto,
+                   pedidos por texto, voz y botones, fila, efectos de DJ, búsqueda en YouTube
+                   con clave propia y 78 canciones de arranque.
+
+  PENDIENTE DE PROBAR
+  - La búsqueda con una clave real de Google.
+  - El uso en un celular. En iPhone la web no puede cambiar el volumen, así que la mezcla sale como corte.
+  - Cómo se comporta cuando YouTube mete un anuncio.
+-->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
+<title>Pon Otra</title>
+<meta name="description" content="Pide música y la app la va mezclando como un DJ, con videos de YouTube.">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="theme-color" content="#C8102E">
+<link rel="manifest">
+<link rel="icon">
+<link rel="apple-touch-icon">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400..800&family=Sansita+Swashed:wght@800..900&display=swap">
+<link rel="preconnect" href="https://www.youtube.com">
+<link rel="preconnect" href="https://i.ytimg.com">
+<style>
+/* Dos platos, dos colores. --f es el mezclador: 0 suena el plato 1 (rojo), 1 suena el 2 (azul).
+   El lado que suena se enciende, el que espera se apaga, y la franja amarilla se mueve con la mezcla. */
+:root{
+  --rojo:#C8102E; --azul:#0B3D91; --amarillo:#FFCB05; --tinta:#1A0A10; --papel:#FFFCF3;
+  --titulo:"Sansita Swashed","Brush Script MT",cursive;
+  --texto:"Archivo",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --f:0; color-scheme:light;
+}
+body{--a:var(--rojo);--b:var(--azul)}
+@supports (color:color-mix(in oklab,red,blue 50%)){
+  body:not([data-modo=portada]){--a:color-mix(in oklab,var(--rojo),#2B060C calc(var(--f)*66%));--b:color-mix(in oklab,var(--azul),#060F26 calc((1 - var(--f))*58%))}
+}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;
+  font:500 16px/1.4 var(--texto);color:#fff;background:var(--a);overflow:hidden;-webkit-tap-highlight-color:transparent}
+body::before{position:fixed;inset:0;z-index:-1;--p:76%;
+  background:linear-gradient(173deg,var(--a) 0 calc(var(--p) - 12px),var(--amarillo) 0 var(--p),var(--papel) 0 calc(var(--p) + 4px),var(--b) 0)}
+body[data-modo=portada]::before{content:""}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:0}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--amarillo);outline-offset:3px}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+h1,h2,h3,p,ol{margin:0;padding:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* Encabezado */
+header{display:flex;align-items:center;gap:14px;padding:8px 14px}
+h1{font:900 27px/1 var(--titulo);color:var(--amarillo);text-shadow:2px 2px 0 var(--tinta);margin-right:auto;white-space:nowrap}
+.volumen{display:flex;align-items:center;gap:8px}
+.volumen input{width:84px}
+.ir{display:grid;place-items:center;min-height:44px;padding:0 4px;font-weight:600;text-underline-offset:4px}
+
+/* Zona que se desplaza */
+main{overflow:hidden auto;overscroll-behavior:contain;scroll-behavior:smooth;scrollbar-color:#fff8 transparent}
+
+/* Portada: la pared de ritmos */
+.portada{min-height:100%;display:flex;flex-direction:column;justify-content:center;gap:18px;padding:20px 18px 28px 22px;max-width:1500px;margin:auto}
+.portada p{font-size:19px;font-weight:600;max-width:34ch}
+.pared{display:flex;flex-wrap:wrap;gap:.04em .34em;rotate:-3.5deg;transform-origin:0 50%;
+  font:900 clamp(33px,min(11.6vw,5.7dvh),60px)/1.06 var(--titulo)}
+.pared button{color:#fff;text-shadow:.045em .05em 0 var(--tinta);text-align:left;transition:translate .15s}
+.pared button:nth-child(3n+2){color:var(--amarillo)}
+.pared button:hover{translate:.06em -.03em}
+.pared button:active{translate:.03em .03em;text-shadow:.02em .02em 0 var(--tinta)}
+#retomar{align-self:flex-start;min-height:44px;font-weight:600;text-decoration:underline;text-underline-offset:5px;text-align:left}
+body:not([data-modo=portada]) .portada,body[data-modo=portada] :is(.cabina,.fila){display:none}
+
+/* Los dos platos */
+.cabina{display:grid}
+.plato{background:var(--a)}
+.plato:nth-of-type(2),.efectos{background:var(--b)}
+.video{position:relative;aspect-ratio:16/9;min-height:200px;width:100%;background:#000}
+.video iframe,.video>div{position:absolute;inset:0;width:100%;height:100%;border:0}
+.ficha{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:2px 12px;padding:8px 14px 9px;min-height:62px}
+.lado{display:grid;justify-items:center;gap:3px;min-width:46px}
+.num{font:900 38px/.86 var(--titulo);text-shadow:2px 2px 0 var(--tinta)}
+.rol{font-size:14px;line-height:1.1;font-weight:650}
+.tema{display:block;font:800 21px/1.2 var(--titulo);padding:0 .08em .1em;margin:0 -.08em -.1em;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.artista{display:block;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tiempo{font-size:14.5px;font-variant-numeric:tabular-nums;text-align:right}
+.tiempo button{min-height:44px;padding:0 2px;font-weight:600;text-decoration:underline;text-underline-offset:4px}
+.avance{height:5px;background:#0005}
+.avance i{display:block;height:100%;width:0;background:var(--amarillo)}
+body:not([data-modo=mezclando]) .plato:not(.vivo) .num{opacity:.72}
+.plato:not(.vivo) .avance{visibility:hidden}
+
+/* La mesa: mezclar, pausar y el mezclador */
+.mesa{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:12px 14px 26px;align-items:center;
+  --p:calc((100% - 3px)*(1 - var(--f)) + 15px*var(--f));
+  background:linear-gradient(178deg,var(--a) 0 calc(var(--p) - 9px),var(--amarillo) 0 calc(var(--p) - 3px),var(--papel) 0 var(--p),var(--b) 0)}
+.pintado{position:relative;isolation:isolate;min-height:52px;padding:0 20px;font-weight:700;font-size:17px;display:inline-flex;align-items:center;justify-content:center;gap:9px}
+.pintado::before{content:"";position:absolute;inset:0;z-index:-1;transform:skewX(-9deg);background:var(--tinta)}
+.pintado.fuerte{color:var(--tinta)}
+.pintado.fuerte::before{background:var(--amarillo)}
+.pintado:not(.fuerte):hover::before{background:#3a1c26}
+.pintado:not(.fuerte):active{color:var(--tinta)}
+.pintado:not(.fuerte):active::before{background:var(--amarillo)}
+.pintado:active{translate:0 1px}
+.pintado:disabled{cursor:default}
+.pintado:disabled::before,.pintado:disabled:hover::before,.pintado:disabled:active::before{background:var(--tinta)}
+.pintado:disabled,.pintado:disabled:active{color:#ffffffb3}
+.mezclador{grid-column:1/-1;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;font:900 24px/1 var(--titulo)}
+input[type=range]{-webkit-appearance:none;appearance:none;background:none;height:44px;margin:0;width:100%;cursor:pointer;touch-action:pan-y}
+input[type=range]::-webkit-slider-runnable-track{height:6px;background:currentColor;opacity:1;border-radius:3px}
+input[type=range]::-moz-range-track{height:6px;background:currentColor;border-radius:3px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;margin-top:-7px;border-radius:50%;background:var(--amarillo);border:2px solid var(--tinta)}
+input[type=range]::-moz-range-thumb{width:17px;height:17px;border-radius:50%;background:var(--amarillo);border:2px solid var(--tinta)}
+#fader::-webkit-slider-runnable-track{height:10px;background:var(--tinta);border-radius:0}
+#fader::-moz-range-track{height:10px;background:var(--tinta);border-radius:0}
+#fader::-webkit-slider-thumb{width:32px;height:44px;margin-top:-17px;border-radius:3px;border:0;
+  background:linear-gradient(90deg,#fff 0 14px,var(--tinta) 0 18px,#fff 0);box-shadow:0 3px 0 #0006}
+#fader::-moz-range-thumb{width:32px;height:44px;border-radius:3px;border:0;
+  background:linear-gradient(90deg,#fff 0 14px,var(--tinta) 0 18px,#fff 0);box-shadow:0 3px 0 #0006}
+
+.efectos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 12px;padding:14px 18px}
+.efectos .pintado{padding:0 4px;font-size:15px;min-height:48px}
+
+/* La fila */
+.fila{background:var(--tinta);padding:18px max(14px,(100% - 1452px)/2) 28px}
+h2{font:800 25px/1.1 var(--titulo)}
+.fila ol{list-style:none;margin-top:6px}
+.fila li{display:grid;grid-template-columns:86px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 0;border-top:1px solid #ffffff47}
+.fila li:first-child{border-top:0}
+.fila img{display:block;width:86px;height:48px;object-fit:cover;background:#0004}
+.fila strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-weight:650;line-height:1.2}
+.fila li span{display:block;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acc{display:flex}
+.acc button{width:44px;height:44px;display:grid;place-items:center}
+.vacia{padding:10px 0;max-width:46ch}
+
+/* Ajustes: una hoja de papel al final */
+#ajustes{background:var(--papel);color:var(--tinta);padding:26px 18px 34px}
+#ajustes>div{max-width:1452px;margin:auto;display:grid;gap:26px}
+#ajustes h3{font-size:17px;font-weight:700;margin-bottom:6px}
+#ajustes p,#ajustes li{max-width:62ch}
+#ajustes ol{padding-left:22px;display:grid;gap:5px;margin:10px 0 12px}
+#ajustes a{color:var(--azul);font-weight:600}
+#ajustes code{font:600 14.5px/1.4 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;background:#1a0a1012;padding:1px 5px}
+#ajustes fieldset{border:0;margin:0;padding:0}
+#ajustes legend{padding:0;font-size:17px;font-weight:700;margin-bottom:4px}
+.opcion{display:grid;grid-template-columns:24px minmax(0,1fr);gap:0 8px;padding:7px 0;cursor:pointer;min-height:44px;align-items:center}
+.opcion input{width:20px;height:20px;margin:0;accent-color:var(--rojo)}
+.opcion small{grid-column:2;font-size:14.5px}
+.enlinea{display:flex;flex-wrap:wrap;gap:0 22px}
+.clave{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-top:10px}
+.clave input{flex:1 1 250px;min-height:50px;padding:0 12px;border:2px solid var(--tinta);background:#fff;font-size:16px;border-radius:0}
+.clave .pintado{min-height:50px}
+.clave .pintado:not(.fuerte){color:#fff}
+#ajustes :focus-visible{outline-color:var(--azul)}
+#ajustes input[type=range]{max-width:320px}
+#ajustes input[type=range]::-webkit-slider-runnable-track{background:var(--tinta)}
+#estadoClave{font-weight:600;margin-top:10px}
+.nota{font-size:14.5px}
+
+/* Pie: aquí se pide */
+footer{background:var(--tinta);padding:9px 12px 12px;display:grid;gap:9px}
+#dj{font-size:15px;line-height:1.3;min-height:1.3em;max-width:1452px;width:100%;margin:auto;text-wrap:pretty}
+#dj.mal{color:var(--amarillo)}
+#dj:empty{display:none}
+.generos{display:flex;gap:12px;overflow-x:auto;scrollbar-width:none;padding:1px 6px;max-width:1452px;width:100%;margin:auto}
+.generos button{flex:none;position:relative;isolation:isolate;min-height:38px;padding:0 13px;font-weight:600;font-size:15px;white-space:nowrap}
+.generos button::before{content:"";position:absolute;inset:0;z-index:-1;transform:skewX(-9deg);background:var(--rojo)}
+.generos button:nth-child(even)::before{background:var(--azul)}
+.generos button[aria-pressed=true]{color:var(--tinta)}
+.generos button[aria-pressed=true]::before{background:var(--amarillo)}
+body[data-modo=portada] .generos{display:none}
+#pedido{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:0;background:#fff;color:var(--tinta);max-width:1452px;width:100%;margin:auto}
+#texto{border:0;background:none;min-height:52px;padding:0 4px 0 14px;font-size:17px;outline-offset:-3px}
+#texto::placeholder{color:#1a0a10a6;opacity:1}
+#mic{width:48px;display:grid;place-items:center}
+#mic.oye{background:var(--rojo);color:#fff}
+#pedir{background:var(--amarillo);padding:0 20px;font-weight:700;font-size:17px}
+#pedido :focus-visible{outline-color:var(--azul)}
+
+/* Mediano: los platos se ponen lado a lado, con la franja entre los dos */
+@media (min-width:680px){
+  body::before{content:"";background:linear-gradient(90deg,var(--a) 0 calc(50% - 7px),var(--amarillo) 0 calc(50% + 4px),var(--papel) 0 calc(50% + 7px),var(--b) 0)}
+  .plato,.plato:nth-of-type(2),.mesa,.efectos{background:none}
+  header{padding:10px 24px;gap:26px}
+  h1{font-size:34px}
+  .volumen input{width:130px}
+  .portada{padding:26px 40px 34px;gap:26px}
+  .portada p{font-size:21px}
+  .pared{font-size:clamp(46px,min(10vw,11dvh),118px)}
+  .cabina{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 26px;padding:4px 24px 10px;align-items:start;max-width:1500px;margin:auto}
+  .plato{grid-row:1}
+  .mesa{grid-row:2;grid-column:1/-1;grid-template-columns:auto auto minmax(0,1fr);gap:12px 22px;padding:10px 6px 8px}
+  .mezclador{grid-column:auto;font-size:30px;gap:16px}
+  .efectos{grid-row:3;grid-column:1/-1;width:min(640px,100%);margin:auto;padding:10px 8px;gap:16px}
+  .ficha{padding:10px 2px 8px;gap:2px 16px;min-height:72px}
+  .num{font-size:50px}
+  .tema{font-size:25px}
+  .artista,.tiempo{font-size:16px}
+  .fila{padding-block:22px 34px;padding-inline:max(24px,(100% - 1452px)/2)}
+  .fila ol{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 40px}
+  .fila li:nth-child(2){border-top:0}
+  footer{padding:11px 24px 14px}
+  .generos{flex-wrap:wrap;overflow:visible}
+}
+@media (min-width:680px) and (max-width:1079px){body[data-modo=portada]::before{background:linear-gradient(173deg,var(--a) 0 calc(var(--p) - 12px),var(--amarillo) 0 var(--p),var(--papel) 0 calc(var(--p) + 4px),var(--b) 0)}}
+/* Ancho: la mesa queda en medio y la franja la cruza durante la mezcla */
+@media (min-width:1080px){
+  body::before{--p:calc(50% + 89px*(1 - 2*var(--f)));background:linear-gradient(97deg,var(--a) 0 calc(var(--p) - 8px),var(--amarillo) 0 calc(var(--p) + 4px),var(--papel) 0 calc(var(--p) + 8px),var(--b) 0)}
+  body[data-modo=portada]::before{--p:66%;background:linear-gradient(97deg,var(--a) 0 calc(var(--p) - 18px),var(--amarillo) 0 var(--p),var(--papel) 0 calc(var(--p) + 6px),var(--b) 0)}
+  .cabina{grid-template-columns:minmax(0,1fr) 172px minmax(0,1fr);gap:0 22px}
+  .mesa{display:contents}
+  .plato:nth-of-type(1){grid-column:1}.plato:nth-of-type(2){grid-column:3}
+  #mezclar,#pausa{grid-column:2;grid-row:1;width:100%;padding:0 8px;align-self:start}
+  #mezclar{min-height:104px;margin-top:4px;font-size:21px;line-height:1.1}
+  #pausa{margin-top:122px}
+  .efectos{grid-column:2;grid-row:1;width:100%;margin:190px 0 0;padding:0 3px;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 13px}
+  .efectos .pintado{min-height:44px;font-size:14.5px}
+  .mezclador{grid-row:2;grid-column:1/-1;padding:4px 12% 0;font-size:34px;gap:20px}
+  .tema{font-size:27px}
+  #ajustes{padding:36px 24px 44px}
+  #ajustes>div{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:30px 60px}
+  #ajustes h2,#ajustes>div>.nota{grid-column:1/-1}
+}
+@media (min-width:1080px) and (max-height:800px){.video{aspect-ratio:auto;height:max(200px,38vh)}}
+@media (max-width:385px){header{gap:10px;padding-inline:12px}h1{font-size:24px}.volumen{gap:5px}.volumen input{width:66px}.volumen svg{width:19px}}
+</style>
+</head>
+<body data-modo="portada">
+
+<header>
+  <h1>Pon Otra</h1>
+  <label class="volumen" id="cajaVolumen">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>
+    <input type="range" id="volumen" min="0" max="100" value="100" aria-label="Volumen">
+  </label>
+  <a class="ir" href="#ajustes">Ajustes</a>
+</header>
+
+<main id="pista">
+  <section class="portada" aria-label="Para empezar">
+    <p>¿Qué ponemos? Toca un ritmo o pide abajo lo que quieras.</p>
+    <div class="pared" id="pared"></div>
+    <button id="retomar" hidden></button>
+  </section>
+
+  <section class="cabina" aria-label="Cabina">
+    <article class="plato" id="plato1" aria-label="Plato 1">
+      <div class="video"><div id="video1"></div></div>
+      <div class="avance"><i></i></div>
+      <div class="ficha">
+        <div class="lado"><span class="num" aria-hidden="true">1</span><span class="rol"></span></div>
+        <div><span class="tema"></span><span class="artista"></span></div>
+        <div class="tiempo"></div>
+      </div>
+    </article>
+
+    <div class="mesa">
+      <button class="pintado fuerte" id="mezclar">Mezclar ahora</button>
+      <button class="pintado" id="pausa">Pausar</button>
+      <div class="mezclador">
+        <span aria-hidden="true">1</span>
+        <input type="range" id="fader" min="0" max="1000" value="0" aria-label="Mezclador: del plato 1 al plato 2">
+        <span aria-hidden="true">2</span>
+      </div>
+    </div>
+
+    <article class="plato" id="plato2" aria-label="Plato 2">
+      <div class="video"><div id="video2"></div></div>
+      <div class="avance"><i></i></div>
+      <div class="ficha">
+        <div class="lado"><span class="num" aria-hidden="true">2</span><span class="rol"></span></div>
+        <div><span class="tema"></span><span class="artista"></span></div>
+        <div class="tiempo"></div>
+      </div>
+    </article>
+
+    <div class="efectos" role="group" aria-label="Efectos">
+      <button class="pintado" data-efecto="corneta">Corneta</button>
+      <button class="pintado" data-efecto="scratch">Scratch</button>
+      <button class="pintado" data-efecto="sirena">Sirena</button>
+      <button class="pintado" data-efecto="redoble">Redoble</button>
+    </div>
+  </section>
+
+  <section class="fila" aria-label="Lo que sigue">
+    <h2>En la fila</h2>
+    <ol id="fila"></ol>
+    <p class="vacia" id="filaVacia">Pide más música y la voy poniendo aquí.</p>
+  </section>
+
+  <section id="ajustes" aria-label="Ajustes">
+    <div>
+      <h2>Ajustes</h2>
+
+      <div>
+        <h3>Pedir cualquier canción</h3>
+        <p>Para buscar en todo YouTube, la app necesita una clave gratuita de Google. Se saca una sola vez y da 100 búsquedas al día.</p>
+        <ol>
+          <li>Abre <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3</a> con tu cuenta de Google y toca Habilitar.</li>
+          <li>En <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Credenciales</a>, crea una clave de API.</li>
+          <li>Restringe la clave al sitio <code id="origen"></code> y a YouTube Data API v3, para que nadie más la use.</li>
+          <li>Cópiala y pégala aquí.</li>
+        </ol>
+        <form class="clave" id="formClave">
+          <input id="clave" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Pega la clave" aria-label="Clave de YouTube">
+          <button class="pintado fuerte">Conectar</button>
+          <button class="pintado" type="button" id="quitarClave" hidden>Desconectar</button>
+        </form>
+        <p id="estadoClave" role="status"></p>
+      </div>
+
+      <div style="display:grid;gap:24px;align-content:start">
+        <fieldset id="cambio">
+          <legend>Cambio entre temas</legend>
+          <label class="opcion"><input type="radio" name="cambio" value="percusion"><span>Percusión</span><small>Entran tambores del mismo ritmo y sueltan la siguiente.</small></label>
+          <label class="opcion"><input type="radio" name="cambio" value="rebobinado"><span>Rebobinado</span><small>La que suena se frena como un disco hacia atrás.</small></label>
+          <label class="opcion"><input type="radio" name="cambio" value="suave"><span>Suave</span><small>Baja y sube despacio con una ola de fondo, para cenar o conversar.</small></label>
+        </fieldset>
+        <fieldset id="largo">
+          <legend>Cuánto suena cada tema</legend>
+          <div class="enlinea">
+            <label class="opcion"><input type="radio" name="largo" value="0"><span>Completo</span></label>
+            <label class="opcion"><input type="radio" name="largo" value="180"><span>3 min</span></label>
+            <label class="opcion"><input type="radio" name="largo" value="120"><span>2 min</span></label>
+            <label class="opcion"><input type="radio" name="largo" value="60"><span>1 min</span></label>
+          </div>
+        </fieldset>
+        <div>
+          <h3><label for="segundos">Mezcla a mano: <output id="verSegundos"></output></label></h3>
+          <input type="range" id="segundos" min="2" max="14" step="1">
+          <p class="nota">YouTube no permite que dos videos arranquen solos a la vez. Por eso el cambio automático une los temas con un efecto, y las dos canciones suenan juntas cuando tú tocas Mezclar ahora o mueves el mezclador.</p>
+        </div>
+      </div>
+
+      <p class="nota">Pon Otra, versión <span id="version"></span>. Usa los servicios de la API de YouTube. <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">Términos de YouTube</a> y <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">privacidad de Google</a>. La clave y la fila se guardan solo en este navegador.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p id="dj" role="status"></p>
+  <div class="generos" id="generos" role="group" aria-label="Ritmos"></div>
+  <form id="pedido">
+    <input id="texto" type="text" enterkeyhint="send" autocomplete="off" placeholder="Salsa vieja, Shakira…" aria-label="Pide música">
+    <button type="button" id="mic" aria-label="Pedir con la voz" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></button>
+    <button id="pedir">Pedir</button>
+  </form>
+</footer>
+
+<script>
+'use strict';
+{
+const VERSION = 1;        // súbelo en cada entrega, junto con el historial de arriba
+
+/* ==================================================================
+   1. MÚSICA DE ARRANQUE
+   Suena sin configurar nada. Formato: id de YouTube | canción | artista | ritmos
+   (probados el 24-dic-2026 reproduciéndolos desde otra página web: los 78 suenan)
+   ================================================================== */
+const ARRANQUE = `
+YXnjy5YlDwk|Vivir Mi Vida|Marc Anthony|salsa
+VMp55KH_3wo|La Gozadera|Gente de Zona y Marc Anthony|salsa
+7KxkMLAZlzw|Cali Pachanguero|Grupo Niche|salsa
+khB6DUHpR4o|Algo Que Se Quede|Grupo Niche|salsa
+41DPpQy8_QE|Llorarás|Oscar D'León|salsa
+UynbPaAT7wQ|Salsa y Control|Lebrón Brothers|salsa
+b93WU7LpXlk|Recuerdos|Adolescent's Orquesta|salsa
+WPiEbYSF9kE|Suavemente|Elvis Crespo|merengue
+3CqNeJLqvL0|Tu Sonrisa|Elvis Crespo|merengue
+fzvCLpGB10M|Nuestra Canción|Elvis Crespo|merengue
+K8PpV3yK5iA|La Bilirrubina|Juan Luis Guerra|merengue
+HN6ACmknaiw|La Dueña del Swing|Los Hermanos Rosario|merengue
+4Qy0vs80T5M|Tiburón|Proyecto Uno|merengue
+x6Y3EFLtnFM|Guallando|Fulanito|merengue
+Oe1fRwgGu5E|Niña Bonita|Chino y Nacho|merengue
+QCZZwZQ4qNs|Si Antes Te Hubiera Conocido|Karol G|merengue
+QFs3PIZb3js|Propuesta Indecente|Romeo Santos|bachata
+8iPcqtHoR3U|Eres Mía|Romeo Santos|bachata
+mhHqonzsuoA|Imitadora|Romeo Santos|bachata
+bdOXnTbyk0g|Darte un Beso|Prince Royce|bachata
+XEvKn-QgAY0|Deja Vu|Prince Royce y Shakira|bachata
+TiM_TFpT_DE|La Bachata|Manuel Turizo|bachata
+DiItGE3eAyQ|Con Calma|Daddy Yankee y Snow|regueton
+7zp1TbLFPp8|Danza Kuduro|Don Omar y Lucenzo|regueton
+hXI8RQYC36Q|El Perdón|Nicky Jam y Enrique Iglesias|regueton
+_I_D_8Z4sJE|X (Equis)|Nicky Jam y J Balvin|regueton
+wnJ6LuUFpMo|Mi Gente|J Balvin y Willy William|regueton
+TmKh7lAwnBI|Dákiti|Bad Bunny y Jhay Cortez|regueton
+Cr8K88UcO0s|Tití Me Preguntó|Bad Bunny|regueton
+ca48oMV59LU|Provenza|Karol G|regueton
+tbneQDc2H3I|Tusa|Karol G y Nicki Minaj|regueton
+A_g3lMcWVy0|Quédate (Sesión 52)|Quevedo y Bizarrap|regueton
+tXzg2ZA-9Us|Perdóname|La Factoría y Eddy Lover|panama
+g3uERwX1FoU|Déjame Entrar|Makano|panama
+1Ro1vh6Z5Qc|No He Dejado de Extrañarte|Eddy Lover|panama
+FzG4uDgje3M|Dame Tu Cosita|El Chombo|panama
+hP4CYxQzngw|Así Soy Yo|Samy y Sandra Sandoval|panama cumbia
+oecuV58-Ngo|Pa' La Racha|Samy y Sandra Sandoval|panama cumbia
+yN_uNITUsQI|A Ella Le Gusta el Hombre Viejo|Samy y Sandra Sandoval|panama cumbia
+AkJBox146RY|Adonay|Rodolfo Aicardi con Los Hispanos|cumbia
+k76BgIb89-s|Nunca Es Suficiente|Los Ángeles Azules y Natalia Lafourcade|cumbia
+-UV0QGLmYys|La Bicicleta|Carlos Vives y Shakira|pop cumbia
+Mtau4v6foHA|Robarte un Beso|Carlos Vives y Sebastián Yatra|pop cumbia
+kJQP7kiw5Fk|Despacito|Luis Fonsi y Daddy Yankee|pop
+NUsoVlDFqZg|Bailando|Enrique Iglesias, Descemer Bueno y Gente de Zona|pop
+iOe6dI2JhgU|Vente Pa' Ca|Ricky Martin y Maluma|pop
+TyHvyGVs42U|Échame la Culpa|Luis Fonsi y Demi Lovato|pop
+kRt2sRyup6A|La Camisa Negra|Juanes|pop
+CocEMWdc7Ck|Sesión 53|Shakira y Bizarrap|pop
+DUT5rEU6pqM|Hips Don't Lie|Shakira y Wyclef Jean|pop
+pRpeEdMmmQ0|Waka Waka|Shakira|pop
+OPf0YbXqDm0|Uptown Funk|Mark Ronson y Bruno Mars|ingles
+TUVcZfQe-Kw|Levitating|Dua Lipa|ingles
+4NRXx6U8ABQ|Blinding Lights|The Weeknd|ingles
+ru0K8uYEZWw|Can't Stop the Feeling|Justin Timberlake|ingles
+JRfuAukYTKg|Titanium|David Guetta y Sia|ingles
+IcrbM1l_BoI|Wake Me Up|Avicii|ingles
+gCYcHz2k5x0|Animals|Martin Garrix|ingles
+YqeW9_5kURI|Lean On|Major Lazer y DJ Snake|ingles
+KQ6zr6kCPj8|Party Rock Anthem|LMFAO|ingles
+ebXbLfLACGM|Summer|Calvin Harris|ingles
+djV11Xbc914|Take On Me|a-ha|ochentas
+Zi_XLOBDo_Y|Billie Jean|Michael Jackson|ochentas
+oRdxUFDoQe0|Beat It|Michael Jackson|ochentas
+PIb6AZdTr-A|Girls Just Want to Have Fun|Cyndi Lauper|ochentas
+rY0WxgSXdEE|Another One Bites the Dust|Queen|ochentas
+lDK9QqIzhwk|Livin' on a Prayer|Bon Jovi|ochentas
+eH3giaIzONA|I Wanna Dance with Somebody|Whitney Houston|ochentas
+T_FkEw27XJ0|De Música Ligera|Soda Stereo|ochentas
+N8NcQzMQN_U|Feliz Navidad|José Feliciano|navidad
+V153dci3AQQ|Aires de Navidad|Willie Colón y Héctor Lavoe|navidad
+aAkMkVFwAoo|All I Want for Christmas Is You|Mariah Carey|navidad
+E8gmARGvPlI|Last Christmas|Wham!|navidad
+nlR0MkrRklg|Santa Tell Me|Ariana Grande|navidad
+1qYz7rfgLWE|Rockin' Around the Christmas Tree|Brenda Lee|navidad
+YfF10ow4YEo|Underneath the Tree|Kelly Clarkson|navidad
+QJ5DOWPGxwg|It's Beginning to Look a Lot Like Christmas|Michael Bublé|navidad
+AN_R4pR1hck|It's the Most Wonderful Time of the Year|Andy Williams|navidad
+`.trim().split('\n').map(l => { const [id, t, a, g] = l.split('|'); return {id, t, a, g: g.split(' ')}; });
+
+/* Los ritmos de los botones. "busca" se usa cuando hay clave de YouTube. */
+const GENEROS = [
+  {k:'salsa',    n:'Salsa',          dicho:'salsa',              ritmo:'salsa',    es:/\b(salsa|salsero|guaguanco|son montuno)\b/, busca:['salsa video oficial','salsa romantica cancion','salsa clasica audio oficial']},
+  {k:'regueton', n:'Reguetón',       dicho:'reguetón',           ritmo:'regueton', es:/\b(regg?uet+on|regg?aet+on|regueton|perreo|urbano|trap)\b/, busca:['reggaeton video oficial','reggaeton viejo video oficial','reggaeton nuevo video oficial']},
+  {k:'merengue', n:'Merengue',       dicho:'merengue',           ritmo:'merengue', es:/\b(merengue|mambo)\b/, busca:['merengue video oficial','merengue clasico audio oficial']},
+  {k:'bachata',  n:'Bachata',        dicho:'bachata',            ritmo:'bachata',  es:/\b(bachata|bachatica)\b/, busca:['bachata video oficial','bachata romantica audio oficial']},
+  {k:'panama',   n:'Típico y plena', dicho:'típico y plena',     ritmo:'tipico',   es:/\b(tipico|pindin|panam\w*|plena|murga|tamborito)\b/, busca:['tipico panameño video oficial','reggae panameño video oficial','plena panameña video oficial']},
+  {k:'pop',      n:'Pop latino',     dicho:'pop latino',         ritmo:'pop',      es:/\b(pop|latino|en espanol)\b/, busca:['pop latino video oficial','pop en español video oficial']},
+  {k:'cumbia',   n:'Cumbia',         dicho:'cumbia',             ritmo:'cumbia',   es:/\b(cumbia|vallenato|chicha)\b/, busca:['cumbia video oficial','vallenato video oficial']},
+  {k:'ingles',   n:'En inglés',      dicho:'fiesta en inglés',   ritmo:'electro',  es:/\b(ingles|electronica|house|edm|dance|disco|techno)\b/, busca:['dance hits official video','party hits official video']},
+  {k:'ochentas', n:'Ochentas',       dicho:'los ochentas',       ritmo:'pop',      es:/\b(80s?|ochent\w*|90s?|novent\w*|retro|viejit\w*|del recuerdo|rock)\b/, busca:['80s hits official video','90s hits official video']},
+  {k:'navidad',  n:'Navidad',        dicho:'música de Navidad',  ritmo:'navidad',  es:/\b(navid\w*|villancic\w*|gaitas?|diciembre|christmas)\b/, busca:['navidad cancion video oficial','villancico cancion audio oficial','christmas song official audio']}
+];
+const VARIADO = {k:'variado', n:'De todo', dicho:'de todo un poco', ritmo:'pop', es:/\b(fiesta|rumba|bailar|bailable|parranda|variad\w*|de todo|lo que sea|sorprende\w*|cualquier cosa)\b/, busca:['musica para bailar video oficial','exitos para fiesta video oficial']};
+
+/* ==================================================================
+   2. UTILIDADES Y MEMORIA
+   ================================================================== */
+const $ = s => document.querySelector(s);
+const raiz = document.documentElement;
+const entre = (x, a, b) => Math.min(b, Math.max(a, x));
+const espera = ms => animar(ms, () => {}).fin;      // no se frena con la pestaña atrás
+const azar = a => a[Math.floor(Math.random() * a.length)];
+const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const palabras = s => norm(s).split(/[^a-z0-9]+/).filter(Boolean);
+const reloj4 = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+const memoria = {
+  leer(k, def) { try { const v = localStorage.getItem('ponotra.' + k); return v === null ? def : JSON.parse(v); } catch { return def; } },
+  guardar(k, v) { try { v === undefined ? localStorage.removeItem('ponotra.' + k) : localStorage.setItem('ponotra.' + k, JSON.stringify(v)); } catch {} }
+};
+const ajustes = Object.assign({cambio: 'percusion', largo: 0, mezcla: 7, volumen: 100, clave: ''}, memoria.leer('ajustes', {}));
+const guardarAjustes = () => memoria.guardar('ajustes', ajustes);
+
+/* En iPhone y iPad la web no puede cambiar el volumen: solo silenciar. */
+const SIN_VOLUMEN = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const REGION = 'PA';
+const SALIDA = 9;        // segundos antes del final en que empieza el cambio
+const EN_FILA = 6;       // cuántos temas del ritmo se ven en la fila
+
+/* ==================================================================
+   3. ESTADO
+   modo: portada, arrancando, sonando, pausado, cambiando (solo), mezclando (a mano), terminado
+   ================================================================== */
+let modo = 'portada';
+let vivo = 0;            // qué plato suena: 0 o 1
+let fila = [];           // lo que viene después del plato en espera
+let estilo = null;       // el ritmo que se está poniendo
+let recientes = memoria.leer('recientes', []);
+let fader = 0, oido = 0, cargandoEntrada = false, enMano = null;   // oido: por dónde va el volumen; fader: por dónde va el control
+let agachado = 1, mezclaEnCurso = null, dictando = false, cuentaEstilos = 0;
+
+function ponerModo(m) { modo = m; document.body.dataset.modo = m; pintar(); }
+
+/* ==================================================================
+   4. RELOJ
+   Un trabajador marca el paso para que la mezcla no se corte
+   si la pestaña queda atrás.
+   ================================================================== */
+const tareas = new Set();
+let vueltas = 0;
+function marcar() {
+  for (const t of [...tareas]) t.paso();
+  fx.programar();
+  if (++vueltas % 5 === 0) vigilar();
+}
+try {
+  const w = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),50)'], {type: 'text/javascript'})));
+  w.onmessage = marcar;
+  w.onerror = () => { w.terminate(); setInterval(marcar, 50); };
+} catch { setInterval(marcar, 50); }
+
+/* Mueve algo de 0 a 1 en ms. Devuelve {fin: promesa, parar()}. */
+function animar(ms, paso) {
+  const t0 = performance.now(); let listo;
+  const t = {
+    paso() { const k = entre((performance.now() - t0) / ms, 0, 1); paso(k); if (k >= 1) { tareas.delete(t); listo(true); } },
+    parar() { if (tareas.delete(t)) listo(false); }
+  };
+  t.fin = new Promise(r => listo = r);
+  tareas.add(t);
+  return t;
+}
+const curva = k => k * k * (3 - 2 * k);
+
+/* ==================================================================
+   5. EFECTOS DE DJ
+   Todo se sintetiza aquí: no hay grabaciones.
+   ================================================================== */
+/* Patrones de 16 pasos por compás. */
+const RITMOS = {
+  salsa:    {bpm: 96,  p: {clave: [0,3,6,10,12], campana: [0,4,6,8,12,14], seco: [2,10], agudo: [6,14], grave: [7,15]}},
+  merengue: {bpm: 142, p: {bombo: [0,4,8,12], guira: [0,2,3,4,6,7,8,10,11,12,14,15], grave: [6,7,14], agudo: [12,13,15]}},
+  bachata:  {bpm: 126, p: {bombo: [0,8], guira: [0,2,3,4,6,7,8,10,11,12,14,15], agudo: [0,2,4,6,8,10], grave: [12], seco: [14]}},
+  cumbia:   {bpm: 94,  p: {bombo: [0,8], guiraL: [0,4,8,12], guira: [2,3,6,7,10,11,14,15], agudo: [2,6,10,14], grave: [7,15]}},
+  tipico:   {bpm: 112, p: {bombo: [0,8], guiraL: [0,4,8,12], guira: [2,3,6,7,10,11,14,15], agudo: [3,6,11,14], grave: [4,12], seco: [10]}},
+  regueton: {bpm: 95,  p: {bombo: [0,4,8,12], caja: [3,6,11,14], hat: [0,2,4,6,8,10,12,14]}},
+  electro:  {bpm: 126, p: {bombo: [0,4,8,12], palma: [4,12], abierto: [2,6,10,14], hat: [0,3,7,8,11,15]}},
+  pop:      {bpm: 116, p: {bombo: [0,7,8], caja: [4,12], hat: [0,2,4,6,8,10,12,14]}},
+  navidad:  {bpm: 108, p: {cascabel: [0,2,4,6,8,10,12,14], bombo: [0,8], palma: [4,12]}}
+};
+
+const fx = {
+  ctx: null, sal: null, ruido: null, compas: null, eco: null,
+
+  iniciar() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    const C = window.AudioContext || window.webkitAudioContext;
+    if (C) this.montar(new C());
+  },
+  montar(c) {
+    this.ctx = c;
+    const comp = c.createDynamicsCompressor();
+    comp.threshold.value = -16; comp.ratio.value = 6; comp.attack.value = .003; comp.release.value = .16;
+    this.sal = c.createGain(); this.sal.gain.value = .8 * ajustes.volumen / 100;
+    this.sal.connect(comp); comp.connect(c.destination);
+    this.ruido = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
+    const d = this.ruido.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const e = this.eco = c.createDelay(1), r = c.createGain(); e.delayTime.value = .27; r.gain.value = .42;
+    e.connect(r); r.connect(e); e.connect(this.sal);
+  },
+  volumen(v) { if (this.sal) this.sal.gain.setTargetAtTime(.8 * v, this.ctx.currentTime, .03); },
+
+  /* Las dos piezas con que se arma todo: un tono y un soplo de ruido. */
+  tono(t, {f, g = f, d = .2, v = .5, tipo = 'sine', a = .003, en = this.sal}) {
+    const c = this.ctx, o = c.createOscillator(), k = c.createGain();
+    o.type = tipo; o.frequency.setValueAtTime(f, t);
+    if (g !== f) o.frequency.exponentialRampToValueAtTime(g, t + d * .7);
+    k.gain.setValueAtTime(.0001, t); k.gain.exponentialRampToValueAtTime(v, t + a); k.gain.exponentialRampToValueAtTime(.0001, t + d);
+    o.connect(k); k.connect(en); o.start(t); o.stop(t + d + .03);
+  },
+  soplo(t, {f = 2000, g = f, q = 1, d = .1, v = .4, tipo = 'bandpass', a = .002, en = this.sal}) {
+    const c = this.ctx, s = c.createBufferSource(), b = c.createBiquadFilter(), k = c.createGain();
+    s.buffer = this.ruido; s.loop = true; b.type = tipo; b.Q.value = q;
+    b.frequency.setValueAtTime(f, t); if (g !== f) b.frequency.exponentialRampToValueAtTime(g, t + d);
+    k.gain.setValueAtTime(.0001, t); k.gain.exponentialRampToValueAtTime(v, t + a); k.gain.exponentialRampToValueAtTime(.0001, t + d);
+    s.connect(b); b.connect(k); k.connect(en); s.start(t, Math.random() * 1.5); s.stop(t + d + .03);
+  },
+
+  golpe(cual, t, v = 1) {
+    const T = (o) => this.tono(t, {...o, v: o.v * v}), S = (o) => this.soplo(t, {...o, v: o.v * v});
+    switch (cual) {
+      case 'bombo':    T({f: 150, g: 44, d: .3, v: .8}); S({f: 900, tipo: 'lowpass', d: .02, v: .25}); break;
+      case 'caja':     S({f: 2100, q: .6, d: .15, v: .5}); T({f: 215, g: 145, d: .1, v: .28, tipo: 'triangle'}); break;
+      case 'palma':    S({f: 1300, q: 1.1, d: .03, v: .35}); this.soplo(t + .014, {f: 1300, q: 1.1, d: .16, v: .42 * v}); break;
+      case 'hat':      S({f: 7800, tipo: 'highpass', d: .04, v: .15}); break;
+      case 'abierto':  S({f: 7200, tipo: 'highpass', d: .2, v: .17}); break;
+      case 'agudo':    T({f: 330, g: 298, d: .2, v: .45}); S({f: 1500, d: .015, v: .12}); break;
+      case 'grave':    T({f: 212, g: 186, d: .28, v: .52}); S({f: 700, d: .02, v: .12}); break;
+      case 'seco':     S({f: 1700, q: 1.4, d: .05, v: .45}); T({f: 350, d: .05, v: .2, tipo: 'triangle'}); break;
+      case 'campana':  T({f: 587, d: .15, v: .1, tipo: 'square'}); T({f: 845, d: .15, v: .09, tipo: 'square'}); break;
+      case 'clave':    T({f: 2450, d: .05, v: .3}); break;
+      case 'guira':    S({f: 5400, q: 1.5, d: .05, v: .17}); break;
+      case 'guiraL':   S({f: 4700, q: 1.3, d: .13, v: .2, a: .012}); break;
+      case 'cascabel': S({f: 8200, tipo: 'highpass', d: .09, v: .11}); T({f: 5400, d: .13, v: .03}); T({f: 7150, d: .13, v: .025}); break;
+    }
+  },
+
+  /* Lleva el compás mientras haga falta (lo llama el reloj). */
+  programar() {
+    const c = this.compas; if (!c) return;
+    while (this.compas && c.prox < this.ctx.currentTime + .16) {
+      if (c.prox >= c.fin - .001) { this.compas = null; return; }
+      for (const g in c.r.p) if (c.r.p[g].includes(c.paso)) this.golpe(g, c.prox, entre(.45 + c.tocados / 14, 0, 1) * .8);
+      c.paso = (c.paso + 1) % 16; c.tocados++; c.prox += c.dur;
+    }
+  },
+  subida(t, d, v = .3) {
+    this.soplo(t, {f: 320, g: 6800, q: 1.1, d, v, a: d * .92});
+    this.tono(t, {f: 110, g: 440, d, v: v * .22, tipo: 'sawtooth', a: d * .9});
+  },
+  remate(t, v = 1) {
+    this.tono(t, {f: 118, g: 34, d: .85, v: .8 * v});
+    this.soplo(t, {f: 4600, g: 260, tipo: 'lowpass', d: .6, v: .36 * v});
+    this.soplo(t, {f: 5200, tipo: 'highpass', d: 1, v: .17 * v});
+  },
+  /* Una ola de mar: llena el paso en el cambio suave, sin ritmo ni nota que choque. */
+  ola(t, sube) {
+    const c = this.ctx, s = c.createBufferSource(), b = c.createBiquadFilter(), k = c.createGain(), m = c.createOscillator(), mk = c.createGain();
+    s.buffer = this.ruido; s.loop = true; b.type = 'lowpass'; b.frequency.setValueAtTime(260, t); b.frequency.linearRampToValueAtTime(1150, t + sube); b.Q.value = .4;
+    m.frequency.value = .23; mk.gain.value = 330; m.connect(mk); mk.connect(b.frequency);
+    k.gain.setValueAtTime(.0001, t); k.gain.linearRampToValueAtTime(.2, t + sube);
+    s.connect(b); b.connect(k); k.connect(this.sal); s.start(t); m.start(t);
+    return d => { const a = c.currentTime; k.gain.cancelScheduledValues(a); k.gain.setValueAtTime(k.gain.value || .2, a); k.gain.linearRampToValueAtTime(.0001, a + d); s.stop(a + d + .1); m.stop(a + d + .1); };
+  },
+  zumbido(t, f, g, d, v = .3) { this.tono(t, {f, g, d, v: v * .55, tipo: 'sawtooth', a: .01}); this.soplo(t, {f: f * 3, g: g * 3, q: 2.6, d, v, a: .01}); },
+  rebobinar(t) {
+    let p = t;
+    for (let i = 0; i < 8; i++) { const d = .085 + i * .012; this.zumbido(p, 260 + i * 14, 1500 - i * 135, d, .34 - i * .02); p += d * .92; }
+    this.zumbido(p, 520, 70, .26, .26);
+  },
+
+  /* El puente entre dos temas cuando el cambio es automático.
+     YouTube no admite dos videos arrancando solos a la vez, así que esto tapa el relevo. */
+  puente(cual, ritmo) {
+    const nada = {bajada: 900, subida: 700, cerrar: async () => {}};
+    if (!this.ctx || this.ctx.state !== 'running') return nada;
+    const t = this.ctx.currentTime + .04, r = RITMOS[ritmo];
+    if (cual === 'suave' || !r) { const apagar = this.ola(t, 3.4); this.olaViva = apagar; return {bajada: 4200, subida: 2600, cerrar: async () => { this.olaViva = null; apagar(2.8); }}; }
+    if (cual === 'rebobinado') {
+      this.rebobinar(t);
+      return {bajada: 420, subida: 160, cerrar: async () => { const a = this.ctx.currentTime; if (a < t + 1) await espera((t + 1 - a) * 1000); this.remate(this.ctx.currentTime + .02, .8); }};
+    }
+    this.subida(t, 2.3);
+    const dur = 60 / r.bpm / 4;
+    const c = this.compas = {r, dur, paso: 0, tocados: 0, prox: t + .85, fin: t + 9};      // nunca más de 9 segundos de tambores
+    return {bajada: 1900, subida: 180, cerrar: async () => {
+      if (this.compas !== c) return this.remate(this.ctx.currentTime + .02, .6);
+      let p = c.paso, cuando = c.prox;                       // próximo tiempo del compás
+      while (p % 4 !== 0 || cuando < this.ctx.currentTime + .1) { p++; cuando += dur; }
+      c.fin = cuando; this.remate(cuando, .75);
+      await espera(Math.max(0, (cuando - this.ctx.currentTime) * 1000 - 25));
+    }};
+  },
+
+  /* Los cuatro botones. Devuelven cuánto duran, en segundos. */
+  corneta(t) {
+    const c = this.ctx, f0 = 466;
+    for (const [en, d] of [[0, .15], [.19, .1], [.33, .1], [.48, .62]]) for (const [m, v, tipo] of [[1, .17, 'sawtooth'], [1.007, .15, 'sawtooth'], [.5, .1, 'square'], [1.5, .06, 'sawtooth']]) {
+      const o = c.createOscillator(), k = c.createGain(), b = c.createBiquadFilter(); o.type = tipo;
+      o.frequency.setValueAtTime(f0 * m * .93, t + en); o.frequency.exponentialRampToValueAtTime(f0 * m, t + en + .03); o.frequency.setValueAtTime(f0 * m, t + en + d * .8); o.frequency.exponentialRampToValueAtTime(f0 * m * .9, t + en + d);
+      b.type = 'lowpass'; b.frequency.value = 3400;
+      k.gain.setValueAtTime(.0001, t + en); k.gain.exponentialRampToValueAtTime(v, t + en + .012); k.gain.setValueAtTime(v, t + en + d * .82); k.gain.exponentialRampToValueAtTime(.0001, t + en + d);
+      o.connect(b); b.connect(k); k.connect(this.sal); o.start(t + en); o.stop(t + en + d + .03);
+    }
+    return 1.15;
+  },
+  scratch(t) {
+    let p = t;
+    for (const [f, g, d] of [[180, 1350, .09], [1250, 240, .08], [220, 1500, .07], [1400, 260, .07], [200, 1200, .1], [1100, 90, .19]]) { this.zumbido(p, f, g, d, .85); p += d + .012; }
+    return .72;
+  },
+  sirena(t) {
+    const c = this.ctx, o = c.createOscillator(), k = c.createGain(), d = 1.75;
+    o.type = 'triangle'; o.frequency.setValueAtTime(560, t);
+    for (let i = 0; i < 4; i++) { o.frequency.linearRampToValueAtTime(1180, t + (i + .5) * d / 4); o.frequency.linearRampToValueAtTime(560, t + (i + 1) * d / 4); }
+    k.gain.setValueAtTime(.0001, t); k.gain.exponentialRampToValueAtTime(.3, t + .05); k.gain.setValueAtTime(.3, t + d - .2); k.gain.exponentialRampToValueAtTime(.0001, t + d);
+    o.connect(k); k.connect(this.sal); k.connect(this.eco); o.start(t); o.stop(t + d + .05);
+    return 2.1;
+  },
+  redoble(t) {
+    let p = t, paso = .115, n = 0;
+    while (p < t + 1.15) { this.golpe('caja', p, .3 + .7 * (p - t) / 1.15); p += paso; paso = Math.max(.043, paso * .93); n++; }
+    this.remate(t + 1.2); return 1.7;
+  }
+};
+
+/* ==================================================================
+   6. LOS PLATOS (cada uno es un reproductor de YouTube)
+   ================================================================== */
+let cargaYT = null;
+function cargarYouTube() {
+  return cargaYT ||= new Promise((ok, mal) => {
+    if (window.YT?.Player) return ok();
+    window.onYouTubeIframeAPIReady = ok;
+    const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api';
+    const falla = () => { cargaYT = null; mal(new Error('youtube')); };
+    s.onerror = falla; setTimeout(() => window.YT?.Player || falla(), 15000);
+    document.head.append(s);
+  });
+}
+
+class Plato {
+  constructor(n) {
+    this.n = n; this.caja = $('#plato' + (n + 1)); this.yt = null; this.vive = false; this.creando = null;
+    this.tema = null; this.env = 1; this.estado = -2; this.fallo = null; this.ultimo = -1; this.sonoDesde = 0; this.avisa = null;
+  }
+  /* Deja un tema listo en el plato, sin que suene. */
+  async montar(tema) {
+    this.tema = tema; this.fallo = null; this.estado = -2; pintar();
+    await cargarYouTube();
+    if (!this.creando) {
+      const primero = this.tema.id;
+      this.creando = new Promise((ok, mal) => {
+        setTimeout(() => { if (!this.vive) mal(new Error('youtube')); }, 20000);
+        this.yt = new YT.Player('video' + (this.n + 1), {
+          width: '100%', height: '100%', videoId: primero,
+          playerVars: {playsinline: 1, rel: 0, origin: location.origin},
+          events: {
+            onReady: () => { this.vive = true; ok(); },
+            onStateChange: e => { this.estado = e.data; this.titular(); if (e.data === 1) this.sonoDesde ||= performance.now(); this.avisa?.(); alCambiarEstado(this, e.data); },
+            onError: e => { this.fallo = 'error'; this.codigo = e.data; this.avisa?.(); alFallar(this); },
+            onAutoplayBlocked: () => { this.fallo ||= 'bloqueado'; this.avisa?.(); }
+          }
+        });
+      });
+      await this.creando;
+      if (this.tema && this.tema.id !== primero) this.yt.cueVideoById(this.tema.id);
+    } else {
+      await this.creando;
+      if (this.tema === tema) this.yt.cueVideoById(tema.id);
+    }
+  }
+  /* Arranca y cuenta cómo le fue: 'suena', 'error', 'bloqueado' o 'tarde'.
+     Si YouTube mete un anuncio, el tema tarda más en entrar: se le espera y se le da volumen. */
+  async tocar() {
+    await this.creando;
+    if (this.fallo === 'error') return 'error';
+    this.fallo = null; this.ultimo = -1; this.sonoDesde = 0; this.estado = -2;
+    if (!SIN_VOLUMEN) this.yt.unMute();
+    aplicarVolumen();
+    const t0 = performance.now(); let responde = false, avisado = false;
+    const r = await new Promise(ok => {
+      const rev = setInterval(() => {
+        const s = performance.now() - t0;
+        if (s > 4000 && !avisado) { avisado = true; if (modo !== 'mezclando') { this.env = 1; aplicarVolumen(); } decir(`Cargando «${this.tema?.t}»…`); }
+        if (s > (responde ? 35000 : 12000)) listo('tarde');
+      }, 250);
+      const listo = x => { clearInterval(rev); this.avisa = null; ok(x); };
+      this.avisa = () => { if (this.fallo) listo(this.fallo); else if (this.estado === 1) listo('suena'); else if (this.estado === 3 || this.estado === -1) responde = true; };
+      this.yt.playVideo();
+    });
+    this.ultimo = -1; aplicarVolumen();
+    return r;
+  }
+  titular() {                             // pedido por enlace: el título lo dice el reproductor
+    if (!this.tema?.enlace) return;
+    const d = this.yt.getVideoData?.(); if (d?.title && d.video_id === this.tema.id) { const {t, a} = partir(d.title, d.author || ''); Object.assign(this.tema, {t, a, enlace: undefined}); pintar(); }
+  }
+  pausar() { if (this.vive) this.yt.pauseVideo(); }
+  async callar() { this.pausar(); for (let i = 0; i < 12 && this.estado === 1; i++) await espera(40); }
+  poner(v) {
+    const q = Math.round(entre(v, 0, 1) * 100);
+    if (!this.vive || q === this.ultimo) return;
+    this.ultimo = q;
+    if (SIN_VOLUMEN) q >= 50 ? this.yt.unMute() : this.yt.mute(); else this.yt.setVolume(q);
+  }
+  get t() { return this.vive ? this.yt.getCurrentTime?.() || 0 : 0; }
+  get dur() { return (this.vive && this.yt.getDuration?.()) || this.tema?.dur || 0; }
+}
+const platos = [new Plato(0), new Plato(1)];
+const suena = () => platos[vivo], sigue = () => platos[1 - vivo];
+
+function aplicarVolumen() {
+  const m = ajustes.volumen / 100 * agachado;
+  platos[0].poner(Math.cos(oido * Math.PI / 2) * platos[0].env * m);
+  platos[1].poner(Math.sin(oido * Math.PI / 2) * platos[1].env * m);
+}
+function moverFader(v) {
+  fader = entre(v, 0, 1); if (!cargandoEntrada) oido = fader; raiz.style.setProperty('--f', fader.toFixed(4)); $('#fader').value = Math.round(fader * 1000); aplicarVolumen();
+}
+function agachar(a, ms) { const de = agachado; animar(ms, k => { agachado = de + (a - de) * k; aplicarVolumen(); }); }
+
+/* YouTube pide que el video esté a la vista cuando arranca solo. */
+async function aLaVista(p) {
+  const v = p.caja.querySelector('.video').getBoundingClientRect(), z = $('#pista').getBoundingClientRect();
+  if (Math.min(v.bottom, z.bottom) - Math.max(v.top, z.top) < v.height * .6) { p.caja.querySelector('.video').scrollIntoView({block: 'nearest', behavior: 'instant'}); await espera(60); }
+}
+
+/* ==================================================================
+   7. LA CABINA
+   ================================================================== */
+const hayMas = () => !!sigue().tema || fila.length > 0 || !!estilo?.buscando || !!estilo?.todos.some(t => !enUso(t.id) && !descartados.has(t.id));
+async function preparar() {              // que siempre haya uno listo en el otro plato
+  const p = sigue();
+  if (p.tema && p.fallo !== 'error') { await p.creando; return p; }
+  const tema = tomar(); if (!tema) { p.tema = null; pintar(); return null; }
+  await p.montar(tema); return p;
+}
+/* Hace sonar un plato; si el video no se deja, prueba con el siguiente. */
+async function lograrQueSuene(p) {
+  for (let i = 0; i < 7; i++) {
+    const r = await p.tocar();
+    if (r === 'suena' || r === 'bloqueado') return r;
+    if (p.codigo === 153) { decir('YouTube no reconoce esta página. Abre la app desde su dirección web.', true); return 'nada'; }
+    decir(r === 'tarde' ? `«${p.tema.t}» tarda mucho en cargar. Salto a la siguiente.` : `«${p.tema.t}» no se deja poner fuera de YouTube. Salto a la siguiente.`);
+    descartar(p.tema.id);
+    const otro = tomar(); if (!otro) return 'nada';
+    await p.montar(otro);
+  }
+  return 'nada';
+}
+
+async function arrancar() {
+  ponerModo('arrancando'); fx.iniciar(); pantallaEncendida(); $('#pista').scrollTop = 0;
+  const p = suena(), tema = tomar(); if (!tema) return terminar();
+  p.env = 1; moverFader(vivo);
+  try { await p.montar(tema); } catch { ponerModo('terminado'); return decir('No pude cargar YouTube. Abre la app desde su dirección web, revisa la conexión y vuelve a tocar.', true); }
+  await aLaVista(p);
+  const r = await lograrQueSuene(p);
+  if (r === 'nada') return terminar();
+  if (r === 'bloqueado') { ponerModo('pausado'); decir('El navegador no dejó arrancar el video. Dale play en el plato ' + (vivo + 1) + '.', true); }
+  else empezoASonar();
+  preparar();
+}
+function empezoASonar() {
+  const t = suena().tema; recientes = [t.id, ...recientes.filter(x => x !== t.id)].slice(0, 60); memoria.guardar('recientes', recientes);
+  ponerModo('sonando');
+}
+
+/* CAMBIO AUTOMÁTICO: baja la que suena, la pausa, y solo entonces arranca la otra.
+   El efecto cubre el paso para que no haya silencio. */
+async function cambiar() {
+  if (modo !== 'sonando') return;
+  const sale = suena(), entra = sigue();
+  if (!hayMas()) { if (sale.estado === 0) terminar(); return; }      // no hay nada más: que termine tranquila
+  ponerModo('cambiando');
+  if (!await preparar().catch(() => null)) return sale.estado === 0 ? terminar() : ponerModo('sonando');
+  const b = fx.puente(ajustes.cambio, ritmoDe(entra.tema));
+  if (sale.estado !== 0) { await animar(b.bajada, k => { sale.env = Math.cos(k * Math.PI / 2); aplicarVolumen(); }).fin; await sale.callar(); }
+  const de = fader; animar(700, k => { if (modo === 'cambiando') moverFader(de + (entra.n - de) * curva(k)); });
+  entra.env = 0; await aLaVista(entra);
+  let r = await lograrQueSuene(entra);
+  if (r === 'bloqueado') {                                  // el otro plato ya tenía permiso: sigue en ese
+    const tema = entra.tema; entra.tema = null; await sale.montar(tema); sale.env = 0; r = await lograrQueSuene(sale);
+    if (r === 'suena') { await b.cerrar(); const x = fader; animar(400, k => moverFader(x + (sale.n - x) * k)); await animar(b.subida, k => { sale.env = k; aplicarVolumen(); }).fin; empezoASonar(); preparar(); return; }
+  }
+  if (r !== 'suena') { fx.compas = null; fx.olaViva?.(1); fx.olaViva = null; sale.env = entra.env = 1; return terminar(); }
+  await b.cerrar();
+  const base = entra.env; await animar(base < 1 ? b.subida : 60, k => { entra.env = base + (1 - base) * k; aplicarVolumen(); }).fin;
+  relevar(entra, sale);
+}
+
+/* MEZCLA A MANO: tú la disparas, y las dos canciones suenan encimadas. */
+async function mezclar(yaSuena) {
+  if (modo !== 'sonando') return;
+  const sale = suena(), entra = sigue();
+  if (!hayMas()) return decir('Pide otra música y la mezclo con esta.');
+  ponerModo('mezclando'); fx.iniciar();
+  if (!yaSuena) {
+    if (!await preparar().catch(() => null)) { ponerModo('sonando'); return; }
+    entra.env = 1; await aLaVista(entra);
+    const r = await lograrQueSuene(entra);
+    if (r !== 'suena') { ponerModo('sonando'); if (r === 'bloqueado') decir('Dale play en el plato ' + (entra.n + 1) + ' y la mezclo.', true); return; }
+  }
+  if (modo !== 'mezclando') return;
+  decir(`Mezclando con «${entra.tema.t}».`);
+  llevarFader(entra.n, ajustes.mezcla * 1000);
+}
+/* Lleva el mezclador hasta un plato y cierra la mezcla al llegar. */
+async function llevarFader(a, ms) {
+  mezclaEnCurso?.parar();
+  const de = fader, m = mezclaEnCurso = animar(Math.max(300, ms * Math.abs(a - de)), k => moverFader(de + (a - de) * k));
+  if (await m.fin) { mezclaEnCurso = null; cerrarMezcla(); }
+}
+function cerrarMezcla() {
+  if (modo !== 'mezclando') return;
+  if (Math.abs(fader - vivo) < .5) { const q = sigue(); q.pausar(); moverFader(vivo); ponerModo('sonando'); if (q.tema) q.montar(q.tema).catch(() => {}); }   // se arrepintió
+  else relevar(sigue(), suena());
+}
+/* El que entró pasa a ser el que suena, y el otro plato recibe el próximo tema. */
+function relevar(entra, sale) {
+  sale.pausar(); sale.tema = null; sale.env = entra.env = 1; vivo = entra.n; moverFader(vivo); empezoASonar(); guardarSesion();
+  decir(`Suena «${entra.tema.t}», de ${entra.tema.a}.`);
+  preparar().catch(() => {});
+}
+function terminar() { ponerModo('terminado'); if (platos.every(p => p.codigo !== 153)) decir('Se acabó la fila. ¿Qué ponemos?'); }
+
+async function pausar() {
+  if (modo === 'mezclando') { mezclaEnCurso?.parar(); mezclaEnCurso = null; moverFader(Math.round(fader)); cerrarMezcla(); }
+  const p = suena();
+  if (modo === 'sonando') { ponerModo('pausado'); await animar(260, k => { p.env = 1 - k; aplicarVolumen(); }).fin; if (modo === 'pausado') p.pausar(); p.env = 1; }
+  else if (modo === 'pausado') { fx.iniciar(); if (await p.tocar() === 'suena') ponerModo('sonando'); }
+  else if (modo === 'terminado' && hayMas()) arrancar();
+}
+
+/* Lo que cuentan los reproductores (incluye lo que toques dentro del video). */
+function alCambiarEstado(p, e) {
+  if (p === suena()) {
+    if (e === 0 && modo === 'sonando') { if (hayMas()) cambiar(); else terminar(); }
+    else if (e === 0 && modo === 'mezclando') llevarFader(1 - vivo, 900);
+    else if (e === 2 && modo === 'sonando' && !dictando) ponerModo('pausado');
+    else if (e === 1 && modo === 'pausado') empezoASonar();
+  } else if (e === 1 && modo === 'sonando') mezclar(true);      // le diste play al otro video: lo mezclo
+}
+function alFallar(p) {
+  if (p === suena() && modo === 'sonando') cambiar();
+  else if (p !== suena() && (modo === 'sonando' || modo === 'pausado') && p.tema && !p.avisa && p.codigo !== 153) { descartar(p.tema.id); p.tema = null; preparar().catch(() => {}); }
+}
+
+/* Cuatro veces por segundo: tiempos en pantalla y el momento de cambiar. */
+function vigilar() {
+  const p = suena(); if (modo === 'portada' || !p.tema) return;
+  const t = p.t, d = p.dur;
+  p.caja.querySelector('.avance i').style.width = d ? entre(t / d * 100, 0, 100) + '%' : 0;
+  if (modo !== 'arrancando') p.caja.querySelector('.tiempo').textContent = reloj4(t) + (d ? ' / ' + reloj4(d) : '');
+  if (modo === 'sonando' && d && performance.now() - p.sonoDesde > 4000) {
+    let fin = d - SALIDA; if (+ajustes.largo) fin = Math.min(fin, +ajustes.largo);
+    if (t >= fin && p.estado === 1) cambiar();
+  }
+  if (modo === 'mezclando' && !mezclaEnCurso && d && d - t < 2.5) llevarFader(1 - vivo, 1500);   // la que sale se acaba
+}
+
+/* ==================================================================
+   8. LA FILA
+   ================================================================== */
+const descartados = new Set();
+const descartar = id => { descartados.add(id); if (estilo) estilo.todos = estilo.todos.filter(t => t.id !== id); };
+const enUso = id => id === enMano || fila.some(t => t.id === id) || platos.some(p => p.tema?.id === id);
+const primerArtista = a => norm(a).split(/,| y | & | x | ft\.? | feat\.? /)[0].trim();
+
+function ordenar(temas) {                 // baraja con criterio: lo más relevante antes, sin repetir artista seguido
+  const m = temas.map((t, i) => ({t, p: i * .5 + Math.random() * 9 + (recientes.includes(t.id) ? 200 - recientes.indexOf(t.id) : 0)})).sort((a, b) => a.p - b.p).map(x => x.t);
+  const r = []; let antes = '';
+  while (m.length) { let i = m.findIndex(t => primerArtista(t.a) !== antes); if (i < 0) i = 0; const [t] = m.splice(i, 1); r.push(t); antes = primerArtista(t.a); }
+  return r;
+}
+function rellenar() {
+  if (!estilo) return;
+  while (fila.filter(t => !t.pedido).length < EN_FILA) {
+    if (!estilo.reserva.length) {
+      const libres = estilo.todos.filter(t => !enUso(t.id) && !descartados.has(t.id)); if (!libres.length) break;
+      estilo.reserva = ordenar(libres);
+    }
+    const t = estilo.reserva.shift();
+    if (!enUso(t.id) && !descartados.has(t.id)) fila.push({...t, e: estilo.id});
+  }
+  if (estilo.mas && !estilo.buscando && estilo.reserva.length < 4) masDelEstilo(estilo);
+}
+async function masDelEstilo(e) {
+  e.buscando = true;
+  try { const nuevos = await e.mas(); if (nuevos?.length) { const ya = new Set(e.todos.map(t => t.id)); const n = nuevos.filter(t => !ya.has(t.id)); e.todos.push(...n); e.reserva = ordenar([...e.reserva, ...n]); } else e.mas = null; }
+  catch { e.mas = null; }
+  e.buscando = false; if (e === estilo) { rellenar(); pintar(); if ((modo === 'sonando' || modo === 'pausado') && !sigue().tema) preparar().catch(() => {}); }
+}
+function tomar() { rellenar(); const t = fila.shift(); enMano = t?.id; rellenar(); return t || null; }
+
+function ponerEstilo({nombre, clave, ritmo, temas, mas}) {
+  estilo = {id: ++cuentaEstilos, nombre, clave, ritmo, todos: [...temas], reserva: ordenar(temas), mas};
+  fila = fila.filter(t => t.pedido);
+  rellenar(); refrescarEspera();
+}
+function encolar(tema) {                  // una canción puntual va antes que el relleno del ritmo
+  tema = {...tema, pedido: true}; fila = fila.filter(t => t.id !== tema.id);
+  const i = fila.findIndex(t => !t.pedido); fila.splice(i < 0 ? fila.length : i, 0, tema);
+  const antes = fila.indexOf(tema) + (sigue().tema?.pedido ? 1 : 0); refrescarEspera(); return antes;
+}
+/* Si lo que espera en el otro plato ya no corresponde, lo cambia. Nunca toca el que suena. */
+function refrescarEspera() {
+  pintar(); guardarSesion();
+  if (modo !== 'sonando' && modo !== 'pausado') return;
+  const p = sigue(), a = p.tema;
+  if (a && !a.pedido && (fila[0]?.pedido || a.e !== estilo?.id)) {
+    const nuevo = fila.shift();
+    if (a.e === estilo?.id) { const i = fila.findIndex(t => !t.pedido); fila.splice(i < 0 ? fila.length : i, 0, a); }
+    if (nuevo) p.montar(nuevo).catch(() => {}); else p.tema = null;
+    rellenar();
+  } else if (!a) preparar().catch(() => {});
+  pintar(); guardarSesion();
+}
+function adelantar(id) {
+  const i = fila.findIndex(t => t.id === id); if (i < 0) return;
+  const t = {...fila.splice(i, 1)[0], pedido: true};
+  if (modo === 'sonando' || modo === 'pausado') { const a = sigue().tema; if (a) fila.unshift(a); sigue().montar(t).catch(() => {}); decir(`«${t.t}» es la próxima.`); }
+  else fila.unshift(t);
+  pintar(); guardarSesion();
+}
+function quitar(id) { fila = fila.filter(t => t.id !== id); if (estilo) estilo.reserva = estilo.reserva.filter(t => t.id !== id); descartados.add(id); setTimeout(() => descartados.delete(id), 36e5); rellenar(); pintar(); guardarSesion(); }
+function cambiarEspera() { if (modo !== 'sonando' && modo !== 'pausado') return; const p = sigue(); if (p.tema) descartados.add(p.tema.id); const t = tomar(); if (t) p.montar(t).catch(() => {}); else { p.tema = null; pintar(); decir('No queda otra en la fila. Pide algo más.'); } guardarSesion(); }
+
+function ritmoDe(t) {
+  const g = t?.g && GENEROS.find(x => x.k === t.g[0]); if (g) return g.ritmo;
+  return t?.r || estilo?.ritmo || 'pop';
+}
+function ritmoPorTexto(s) { const n = norm(s); if (/\b(suave|cena|cenar|relaj\w*|balada\w*|bolero\w*|acustic\w*|jazz|lent[ao]s?|dormir|estudiar|piano)\b/.test(n)) return 'suave'; return GENEROS.find(g => g.es.test(n))?.ritmo || 'pop'; }
+
+function guardarSesion() {
+  if (modo === 'portada') return;
+  memoria.guardar('sesion', {t: Date.now(), temas: [suena().tema, sigue().tema, ...fila].filter(Boolean).slice(0, 14), estilo: estilo && {nombre: estilo.nombre, clave: estilo.clave, ritmo: estilo.ritmo, todos: estilo.todos.slice(0, 60)}});
+}
+
+/* ==================================================================
+   9. LOS PEDIDOS
+   ================================================================== */
+const deRitmo = s => { const n = norm(s); return [...GENEROS, VARIADO].find(g => norm(g.n) === n || norm(g.dicho) === n || g.k === n); };
+/* Pedidos por ambiente: se traducen a una búsqueda que sí da canciones. */
+const AMBIENTES = [
+  {es: /^(musica )?(suave|tranquil[ao]|relajad[ao]|lent[ao]|para (cenar|conversar|relajar\w*))$/, busca: 'baladas en español audio oficial', ritmo: 'suave'},
+  {es: /^(musica |canciones )?(romantic[ao]s?|de amor|para dedicar)$/, busca: 'canciones romanticas en español video oficial', ritmo: 'suave', sinClave: 'bachata'}
+];
+function entender(texto) {
+  let t = texto.trim();
+  const enlace = t.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:[^\s]*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/), lista = t.match(/[?&]list=([\w-]{12,})/);
+  if (enlace) return {que: 'enlace', id: enlace[1]};
+  if (lista && /\/playlist\?/.test(t)) return {que: 'lista', id: lista[1]};
+  t = t.replace(/[¡!¿?.,;:"“”«»]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const n = norm(t);
+  if (/^((pon|ponme|dale) )?(otra|la otra|la siguiente|siguiente|la proxima|cambia(la)?|mezcla(la)?|next)( ya| ahora| dj)?$/.test(n)) return {que: 'mezclar'};
+  if (/^(pausa(la)?|para(la)?|para la musica|deten(la)?|stop)$/.test(n)) return {que: 'pausar'};
+  if (/^(sigue|continua|reanuda|dale play|play)$/.test(n)) return {que: 'seguir'};
+  if (/^(sube(le)?( el volumen)?|mas (alto|duro|volumen))$/.test(n)) return {que: 'volumen', v: 15};
+  if (/^(baja(le)?( el volumen)?|mas (bajo|bajito))$/.test(n)) return {que: 'volumen', v: -15};
+  if (/^(borra|limpia|vacia|quita) (toda )?(la )?(fila|lista|cola)$/.test(n)) return {que: 'vaciar'};
+  /* quita el "ponme un poco de…" para quedarse con la música */
+  const inicio = /^(dj|oye|hey|epa|ey|bueno|y|porfa(vor)?|por favor|ahora|quiero|quisiera|me gustar[ií]a|puedes|podr[ií]as|escuchar|o[ií]r|bailar|pon(me|nos|ga|gan|er|le|te)?|poner(me|nos)?|col[oó]ca(me|nos|r)?|m[eé]te(me|le|nos)?|t[ií]ra(te|me|nos)?|su[eé]lta(me|nos)?|d[aá]le( con)?|vamos con|c[aá]mbia(te|le|la)? a|algo de|un poco de|un poquito de|m[uú]sica de|canciones de|temas de|unas?|unos|la canci[oó]n|el tema|algo)\s+/i;
+  const fin = /\s+(porfa(vor)?|por favor|ahora|ya|dj|pues)$/i;
+  let antes; do { antes = t; t = t.replace(inicio, '').replace(fin, ''); } while (t !== antes);
+  const sin = t.replace(/^(un|una|unos|unas|el|la)\s+/i, ''); if (deRitmo(sin) && norm(t) !== 'la bachata') t = sin;
+  return {que: 'musica', texto: t};
+}
+
+async function pedir(texto) {
+  if (!texto.trim()) return;
+  fx.iniciar();
+  const o = entender(texto);
+  switch (o.que) {
+    case 'mezclar': return modo === 'sonando' ? mezclar() : decir('Todavía no hay nada sonando. Pide un ritmo.');
+    case 'pausar': if (modo === 'sonando' || modo === 'mezclando') pausar(); return;
+    case 'seguir': if (modo === 'pausado') pausar(); return;
+    case 'volumen': ponerVolumen(entre(ajustes.volumen + o.v, 0, 100)); return decir('Volumen en ' + ajustes.volumen + '.');
+    case 'vaciar': fila = []; estilo = null; if (sigue().tema && modo !== 'mezclando' && modo !== 'cambiando') sigue().tema = null; pintar(); guardarSesion(); return decir('Fila vacía. Esta termina y espero tu próximo pedido.');
+    case 'enlace': return pedirEnlace(o.id);
+    case 'lista': return pedirLista(o.id);
+  }
+  if (!o.texto) return decir('¿Qué pongo? Dime un ritmo, un artista o una canción.');
+  const n = norm(o.texto), exacto = deRitmo(o.texto) || (palabras(n).length < 4 && VARIADO.es.test(n) && VARIADO), ambiente = AMBIENTES.find(x => x.es.test(n));
+  if (exacto) return pedirGenero(exacto);
+  if (!ajustes.clave) return ambiente?.sinClave ? pedirGenero(deRitmo(ambiente.sinClave)) : pedirLocal(o.texto);
+  decir(`Buscando «${o.texto}»…`);
+  const consulta = ambiente?.busca || o.texto;
+  let r; try { r = await buscar(consulta); } catch (e) {
+    if (e.message === 'cuota') { const l = local(o.texto); if (l) { usarLocal(l, o.texto); return decir(queDijo(e) + ' Mientras, pongo de la música de arranque.', true); } }
+    return decir(queDijo(e), true);
+  }
+  if (!r.temas.length) return decir(`YouTube no me dio canciones para «${o.texto}». Prueba con el nombre del artista o del ritmo.`, true);
+  if (r.cancion) return pedirCancion({...r.temas[0], r: ritmoPorTexto(o.texto)});
+  const ritmo = ambiente?.ritmo || ritmoPorTexto(o.texto); let pagina = r.sigue;
+  ponerEstilo({nombre: o.texto, ritmo, temas: r.temas.map(t => ({...t, r: ritmo})), mas: async () => { if (!pagina) return null; const x = await buscar(consulta, pagina); pagina = x.sigue; return x.temas.map(t => ({...t, r: ritmo})); }});
+  avisarEstilo(o.texto);
+}
+function avisarEstilo(nombre) {
+  if (modo === 'portada' || modo === 'terminado') { decir(`Arranco con ${nombre}.`); return arrancar(); }
+  const a = sigue().tema; decir(a?.pedido ? `Va ${nombre}, después de «${a.t}».` : `Va ${nombre}. Entra cuando termine esta. Si la quieres ya, toca Mezclar ahora.`);
+}
+function pedirCancion(t) {
+  if (suena().tema?.id === t.id && modo !== 'portada') return decir(`«${t.t}» es la que está sonando.`);
+  if (sigue().tema?.id === t.id) { sigue().tema.pedido = true; return decir(`«${t.t}» ya es la próxima.`); }
+  if (modo === 'portada' || modo === 'terminado') { fila.unshift({...t, pedido: true}); if (!estilo) seguirCon(t); decir(`Arranco con «${t.t}».`); return arrancar(); }
+  const antes = encolar(t);
+  decir(antes ? `Listo: «${t.t}» va en la fila, ${antes === 1 ? 'después de la próxima' : 'con ' + antes + ' antes'}.` : `Listo: «${t.t}» es la próxima.`);
+}
+/* Pidieron una sola canción y no hay más: después sigue con algo parecido. */
+function seguirCon(t) {
+  const g = GENEROS.find(x => x.k === t.g?.[0]); if (g) return prepararGenero(g);
+  if (!ajustes.clave || !t.dur) return;
+  let una = false; ponerEstilo({nombre: t.a, ritmo: t.r || 'pop', temas: [], mas: async () => { if (una) return null; una = true; return (await buscar(t.a)).temas.map(x => ({...x, r: t.r})); }});
+}
+function temasDe(g) { return ARRANQUE.filter(t => g.k === 'variado' ? !t.g.includes('navidad') : t.g.includes(g.k)); }
+function prepararGenero(g) {
+  let pagina, consulta = azar(g.busca), una = false;
+  ponerEstilo({nombre: g.dicho, clave: g.k, ritmo: g.ritmo, temas: temasDe(g),
+    mas: ajustes.clave ? async () => { if (una && !pagina) return null; una = true; const x = await buscar(consulta, pagina); pagina = x.sigue; return x.temas.map(t => ({...t, r: g.ritmo})); } : null});
+  if (estilo.mas && !estilo.buscando) masDelEstilo(estilo);
+}
+function pedirGenero(g) { fx.iniciar(); prepararGenero(g); avisarEstilo(g.dicho); }
+
+/* Sin clave: se busca en la música de arranque. */
+function local(texto) {
+  const q = palabras(texto).filter(w => !/^(de|la|el|los|las|y|con|en|un|una)$/.test(w)); if (!q.length) return null;
+  const hay = ARRANQUE.filter(t => { const b = palabras(t.t + ' ' + t.a); return q.every(w => b.includes(w)); });
+  const cancion = hay.find(t => { const b = palabras(t.t); return q.some(w => b.includes(w)); });
+  if (cancion) return {cancion};
+  if (hay.length) return {temas: hay};
+  const g = [...GENEROS, VARIADO].find(g => g.es.test(norm(texto)));
+  return g ? {g} : null;
+}
+function usarLocal(l, texto) {
+  if (l.cancion) return pedirCancion(l.cancion);
+  if (l.g) { prepararGenero(l.g); return avisarEstilo(l.g.dicho); }
+  if (l.temas.length < 5) {
+    const parado = modo === 'portada' || modo === 'terminado', [uno, ...resto] = ordenar(l.temas);
+    pedirCancion(uno); for (const t of resto) if (!enUso(t.id)) encolar(t);
+    if (resto.length) decir(parado ? `Arranco con ${l.temas.length} temas de ${uno.a}.` : `Listo: ${l.temas.length} temas de ${uno.a} en la fila.`);
+    return;
+  }
+  ponerEstilo({nombre: texto, ritmo: GENEROS.find(g => g.k === l.temas[0].g[0]).ritmo, temas: l.temas}); avisarEstilo(texto);
+}
+function pedirLocal(texto) {
+  const l = local(texto); if (l) return usarLocal(l, texto);
+  decir(`No tengo «${texto}» en la música de arranque. Conecta la búsqueda de YouTube en Ajustes y te pongo lo que pidas.`, true);
+}
+async function pedirEnlace(id) {
+  let t = ARRANQUE.find(x => x.id === id);
+  if (!t && ajustes.clave) try { [t] = await detalles([id], true); } catch {}
+  pedirCancion(t || {id, t: 'Video de YouTube', a: 'Pedido por enlace', enlace: true});
+}
+async function pedirLista(id) {
+  if (!ajustes.clave) return decir('Para abrir listas de YouTube hace falta conectar la búsqueda en Ajustes.', true);
+  decir('Abriendo la lista…');
+  try {
+    const j = await api('playlistItems', {part: 'contentDetails', maxResults: 50, playlistId: id, fields: 'items/contentDetails/videoId'});
+    const temas = await detalles(j.items.map(i => i.contentDetails.videoId), true);
+    if (!temas.length) return decir('Esa lista no tiene videos que se puedan poner aquí.', true);
+    ponerEstilo({nombre: 'tu lista', ritmo: 'pop', temas}); avisarEstilo('tu lista');
+  } catch (e) { decir(e.message === 'http404' ? 'No encontré esa lista. Si es privada, cámbiala a «No listada».' : queDijo(e), true); }
+}
+
+/* ------- Búsqueda en YouTube (con la clave) ------- */
+async function api(ruta, q) {
+  const u = new URL('https://www.googleapis.com/youtube/v3/' + ruta);
+  for (const [k, v] of Object.entries({...q, key: ajustes.clave})) u.searchParams.set(k, v);
+  let r; try { r = await fetch(u); } catch { throw new Error('red'); }
+  const j = await r.json().catch(() => ({}));
+  if (r.ok) return j;
+  const s = JSON.stringify(j.error || ''), m = /API_KEY_INVALID|keyInvalid|API key not valid/i.test(s) ? 'clave'
+    : /quotaExceeded|dailyLimit|rateLimit|RESOURCE_EXHAUSTED/i.test(s) || r.status === 429 ? 'cuota'
+    : /REFERRER_BLOCKED|ipRefererBlocked|referer/i.test(s) ? 'sitio'
+    : /SERVICE_DISABLED|accessNotConfigured|has not been used|API_KEY_SERVICE_BLOCKED/i.test(s) ? 'activar' : 'http' + r.status;
+  throw new Error(m);
+}
+function queDijo(e) {
+  switch (e.message) {
+    case 'clave': return 'Google dice que esa clave no es válida. Revísala en Ajustes.';
+    case 'cuota': return `Se acabaron las búsquedas de hoy. Se renuevan a las ${horaDeRenovar().replace(/\.$/, '')}.`;
+    case 'sitio': return `La clave está restringida a otro sitio. Agrega ${location.origin}/* en Google.`;
+    case 'activar': return 'Falta habilitar YouTube Data API v3 en el proyecto de esa clave.';
+    case 'red': return 'No hay conexión con YouTube. Revisa el internet.';
+    default: return 'YouTube no respondió bien. Prueba otra vez en un momento.';
+  }
+}
+const diaPacifico = () => new Date().toLocaleDateString('en-CA', {timeZone: 'America/Los_Angeles'});
+function horaDeRenovar() {                // la cuota se renueva a medianoche del Pacífico
+  const [h, m] = new Date().toLocaleTimeString('en-GB', {timeZone: 'America/Los_Angeles', hour: '2-digit', minute: '2-digit'}).split(':').map(Number);
+  return new Date(Date.now() + (1440 - h * 60 - m) * 6e4).toLocaleTimeString('es-PA', {hour: 'numeric', minute: '2-digit'});
+}
+function contarBusqueda() { const c = memoria.leer('busquedas', {}); const d = diaPacifico(); memoria.guardar('busquedas', {d, n: c.d === d ? c.n + 1 : 1}); pintarClave(); }
+
+const FUERA = ' -karaoke -instrumental -tutorial -reaccion -mix -enganchados -recopilacion';
+async function buscar(texto, pagina = '') {
+  const llave = norm(texto) + '|' + pagina, archivo = memoria.leer('archivo', {}), ya = archivo[llave];
+  if (ya && Date.now() - ya.t < 6048e5) return ya.r;      // una semana
+  const traer = async mas => {
+    contarBusqueda();
+    const j = await api('search', {part: 'snippet', type: 'video', videoCategoryId: 10, videoEmbeddable: 'true', videoSyndicated: 'true', maxResults: 50, regionCode: REGION, q: texto + FUERA, fields: 'nextPageToken,items/id/videoId', ...(pagina && {pageToken: pagina}), ...mas});
+    return {sigue: j.nextPageToken || null, temas: await detalles((j.items || []).map(i => i.id.videoId), false, texto)};
+  };
+  let r = await traer({});
+  const c = parecidas(texto, r.temas);
+  if (c) r = {cancion: true, temas: [c]};
+  else {
+    r.temas = sinRepetir(r.temas);
+    if (r.temas.length < 10 && !pagina) { const x = await traer({videoDuration: 'medium'}).catch(() => ({temas: []})); r.temas = sinRepetir([...r.temas, ...x.temas]); }
+  }
+  archivo[llave] = {t: Date.now(), r};
+  const viejas = Object.keys(archivo).sort((a, b) => archivo[a].t - archivo[b].t); while (viejas.length > 40) delete archivo[viejas.shift()];
+  memoria.guardar('archivo', archivo);
+  return r;
+}
+/* Pide duración y permisos, y deja solo canciones sueltas que se puedan poner. */
+const NO_VA = /\b(karaoke|instrumental|tutorial|reaccion|reaction|pista|medley|popurri|mix|megamix|mixtape|enganchad\w+|parodia|slowed|sped up|nightcore|8d|full album|album completo)\b|\bcover\b(?! audio)/;
+async function detalles(ids, tal, texto = '') {
+  ids = [...new Set(ids.filter(Boolean))].slice(0, 50); if (!ids.length) return [];
+  const j = await api('videos', {part: 'snippet,contentDetails,statistics,status', id: ids.join(','), fields: 'items(id,snippet(title,channelTitle),contentDetails(duration,regionRestriction),statistics/viewCount,status/embeddable)'});
+  const por = Object.fromEntries((j.items || []).map(v => [v.id, v]));
+  return ids.map((id, i) => {
+    const v = por[id]; if (!v || v.status?.embeddable === false) return null;
+    const m = (v.contentDetails?.duration || '').match(/^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/) || [], dur = (+m[1] || 0) * 86400 + (+m[2] || 0) * 3600 + (+m[3] || 0) * 60 + (+m[4] || 0);
+    const rr = v.contentDetails?.regionRestriction; if (rr?.blocked?.includes(REGION) || (rr?.allowed && !rr.allowed.includes(REGION))) return null;
+    if (!tal && (dur < 95 || dur > 560)) return null;
+    if (tal && !dur) return null;
+    const titulo = v.snippet.title, canal = v.snippet.channelTitle, n = norm(titulo + ' ' + canal);
+    let p = -i + Math.log10(+v.statistics?.viewCount + 1 || 1) * 2;
+    if (/ - topic$/.test(norm(canal))) p += 9; else if (/vevo$/.test(norm(canal))) p += 6;
+    if (/\b(audio|letra|lyrics?|visualizer|video) (oficial|official)|(official|oficial) (audio|video|lyric|visualizer|music)/.test(n)) p += 6;
+    if (/\b(en vivo|live|concierto|ensayo|acustico)\b/.test(n)) p -= 9;
+    if (!tal && NO_VA.test(n) && !NO_VA.test(norm(texto))) return null;
+    if (/\bremix\b/.test(n)) p -= 6;
+    const {seguro, ...ta} = partir(titulo, canal); if (!seguro) p -= 7;          // primero lo que sube el propio artista
+    return {id, ...ta, dur, p};
+  }).filter(Boolean).sort((a, b) => tal ? 0 : b.p - a.p).filter(t => tal || t.p > -60).map(({p, ...t}) => t);
+}
+/* De "ARTISTA - Canción (Video Oficial) [4K]" saca artista y canción. */
+function partir(titulo, canal) {
+  const caja = document.createElement('textarea'); caja.innerHTML = titulo; let t = caja.value;
+  const ruido = 'official|oficial|ofical|video|audio|lyrics?|letra|visuali[sz]er|remaster\\w*|hd|hq|4k|mv|clip|prod|booking|en vivo|live|ytmas|full|cover audio';
+  t = t.replace(new RegExp(`\\s*[([][^)\\]]*\\b(?:${ruido})\\b[^)\\]]*[)\\]]`, 'gi'), ' ')
+       .replace(/\p{Extended_Pictographic}|\uFE0F/gu, ' ').split(/\s*(?:\||\/\/|#)/)[0]
+       .replace(/\b(video ?clip|(video|audio|letra|lyric|visualizer|music)s?( \w+)? (oficial|official)( hd)?|(official|oficial) (music |lyric )?(video|audio|visualizer))\b/gi, ' ')
+       .replace(/^\s*\d+[.)]\s+/, '').replace(/["“”]/g, '').replace(/\s+/g, ' ').trim().replace(/^[-–\s]+|[-–\s,]+$/g, '');
+  const c = canal.replace(/\s*-\s*topic$/i, '').replace(/vevo$/i, '').replace(/\b(oficial|official|music|tv)\b/gi, '').replace(/([a-zñáéíóú])([A-ZÁÉÍÓÚ])/g, '$1 $2').trim() || canal;
+  const lindo = s => {                    // "SAMY Y SANDRA" pasa a "Samy y Sandra"; siglas como LMFAO se quedan
+    s = s.trim(); const l = s.replace(/[^\p{L}]/gu, ''), M = l.replace(/[^\p{Lu}]/gu, '').length;
+    if (l.length < 6 && !/\s/.test(s) || M < l.length * .7) return s;
+    return s.toLowerCase().replace(/(^|[\s(¿¡.-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase()).replace(/(?<=\S\s)(Y|De|La|El|Los|Las|Del|Al|En|Con|X|Ft|Feat)(?=\.?\s)/g, m => m.toLowerCase());
+  };
+  if (/ - topic$/i.test(canal)) return {t: lindo(t || titulo), a: lindo(c), seguro: true};
+  const pz = t.replace(/(?:\s*[-–—]\s+){2,}/g, ' - ').split(/\s+[-–—]\s+/).filter(Boolean);
+  if (pz.length < 2) return {t: lindo(t || titulo), a: lindo(c), seguro: /vevo$/i.test(canal)};
+  const junto = s => norm(s).replace(/[^a-z0-9]/g, ''), k = junto(c), toca = s => { const j = junto(s.split(/,| x | & | y | ft/i)[0]); return j.length > 2 && (k.includes(j) || j.includes(k)); };
+  const i = toca(pz[0]) ? 0 : toca(pz[1]) ? 1 : 0;
+  return {a: lindo(pz[i]), t: lindo(pz[1 - i]), seguro: toca(pz[i])};
+}
+const VACIAS = new Set('de la el los las y en con un una del al a por para ft feat the of and x'.split(' '));
+const huella = t => { const a = new Set(palabras(t.a)); const w = palabras(t.t.replace(/[([].*?[)\]]/g, '')).filter(x => !VACIAS.has(x)); const s = w.filter(x => !a.has(x)); return new Set(s.length ? s : w); };
+const comun = (a, b) => { const [c, g] = a.size < b.size ? [a, b] : [b, a]; let n = 0; for (const w of c) if (g.has(w)) n++; return c.size ? n / c.size : 0; };
+const todo = t => new Set(palabras(t.t + ' ' + t.a).filter(x => !VACIAS.has(x)));
+const misma = (a, b) => { const c = comun(huella(a), huella(b)); return c >= .75 || (c >= .5 && comun(todo(a), todo(b)) >= .75); };
+const sinRepetir = temas => temas.filter((t, i) => !temas.slice(0, i).some(y => misma(t, y)));
+/* ¿Pidieron una canción? Si casi todo lo que salió es la misma, sí. */
+function parecidas(texto, temas) {
+  const top = temas.slice(0, 8); if (!top.length) return null;
+  const q = new Set(palabras(texto).filter(w => !VACIAS.has(w)));
+  const ganadora = top.find(t => [...huella(t)].some(w => q.has(w))); if (!ganadora) return null;
+  const iguales = top.filter(t => misma(ganadora, t)).length;
+  return iguales >= Math.max(1, Math.ceil(top.length * .5)) ? ganadora : null;
+}
+
+/* ==================================================================
+   10. PEDIR CON LA VOZ
+   ================================================================== */
+const Oido = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (Oido) {
+  const mic = $('#mic'); mic.hidden = false; let o = null;
+  mic.onclick = () => {
+    if (o) return o.stop();
+    fx.iniciar(); o = new Oido(); o.lang = 'es-PA'; o.interimResults = true;
+    const sonaba = modo === 'sonando'; let dicho = '';
+    o.onstart = () => { dictando = true; mic.classList.add('oye'); agachar(.25, 200); decir('Te escucho…'); };
+    o.onresult = e => { dicho = [...e.results].map(r => r[0].transcript).join(' '); $('#texto').value = dicho; };
+    o.onerror = e => { if (e.error === 'not-allowed') decir('El navegador no tiene permiso para usar el micrófono.', true); else if (e.error === 'no-speech') decir('No te escuché. Toca el micrófono y prueba otra vez.'); };
+    o.onend = async () => {
+      o = null; mic.classList.remove('oye'); agachar(1, 500);
+      if (sonaba && suena().estado === 2) suena().yt.playVideo();   // algunos celulares pausan al dictar
+      setTimeout(() => dictando = false, 800);
+      if (dicho) { $('#texto').value = ''; pedir(dicho); }
+    };
+    try { o.start(); } catch { o = null; }
+  };
+}
+
+/* ==================================================================
+   11. PANTALLA
+   ================================================================== */
+function decir(s, mal) { const d = $('#dj'); d.textContent = s; d.classList.toggle('mal', !!mal); }
+const ICONO = {arriba: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14M12 20V9M7 13l5-5 5 5"/></svg>', quitar: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>'};
+function boton(icono, nombre, f) { const b = document.createElement('button'); b.innerHTML = ICONO[icono]; b.ariaLabel = b.title = nombre; b.onclick = f; return b; }
+
+function pintar() {
+  const mix = modo === 'mezclando' || modo === 'cambiando', hay = hayMas();
+  platos.forEach((p, i) => {
+    const v = i === vivo; p.caja.classList.toggle('vivo', v);
+    p.caja.querySelector('.rol').textContent = !p.tema ? '' : v ? (modo === 'pausado' ? 'Pausa' : modo === 'terminado' ? 'Fin' : mix ? 'Sale' : 'Suena') : mix ? 'Entra' : 'Sigue';
+    p.caja.querySelector('.tema').textContent = p.tema?.t || (v ? '' : 'Aquí espera la próxima');
+    p.caja.querySelector('.artista').textContent = p.tema?.a || '';
+    if (!v) { const z = p.caja.querySelector('.tiempo'); z.textContent = ''; if (p.tema && (modo === 'sonando' || modo === 'pausado')) { const b = document.createElement('button'); b.textContent = 'Cambiar'; b.ariaLabel = 'Poner otra en vez de ' + p.tema.t; b.onclick = cambiarEspera; z.append(b); } }
+  });
+  const m = $('#mezclar'); m.textContent = modo === 'mezclando' ? 'Mezclando…' : modo === 'cambiando' ? 'Cambiando…' : 'Mezclar ahora'; m.disabled = modo !== 'sonando' || !hay;
+  const z = $('#pausa'); z.textContent = modo === 'pausado' || modo === 'terminado' ? 'Seguir' : 'Pausar'; z.disabled = modo === 'arrancando' || modo === 'cambiando' || (modo === 'terminado' && !hay);
+  $('#fader').disabled = !(modo === 'sonando' || modo === 'mezclando') || !hay;
+  for (const b of $('#generos').children) b.setAttribute('aria-pressed', b.dataset.k === estilo?.clave);
+  $('#fila').replaceChildren(...fila.map(t => {
+    const li = document.createElement('li'), im = new Image(86, 48), tx = document.createElement('div'), s = document.createElement('strong'), a = document.createElement('span'), ac = document.createElement('div');
+    im.src = `https://i.ytimg.com/vi/${t.id}/mqdefault.jpg`; im.alt = ''; im.loading = 'lazy'; s.textContent = t.t; a.textContent = t.a; ac.className = 'acc';
+    ac.append(boton('arriba', 'Poner de próxima: ' + t.t, () => adelantar(t.id)), boton('quitar', 'Quitar ' + t.t, () => quitar(t.id)));
+    tx.append(s, a); li.append(im, tx, ac); return li;
+  }));
+  $('#filaVacia').hidden = fila.length > 0;
+  $('meta[name=theme-color]').content = vivo && modo !== 'portada' ? '#5E0D18' : '#C8102E';
+  const c = suena().tema; document.title = c && modo !== 'portada' ? `${c.t}, ${c.a} | Pon Otra` : 'Pon Otra';
+}
+
+let candado = null;
+async function pantallaEncendida() { try { if (!candado && !document.hidden) { candado = await navigator.wakeLock?.request('screen'); candado?.addEventListener('release', () => candado = null); } } catch {} }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && modo !== 'portada') pantallaEncendida(); });
+
+/* ==================================================================
+   12. BOTONES Y AJUSTES
+   ================================================================== */
+for (const g of [...GENEROS, VARIADO]) {
+  const a = document.createElement('button'); a.textContent = g.n; a.onclick = () => pedirGenero(g);
+  const b = a.cloneNode(true); b.dataset.k = g.k; b.onclick = a.onclick;
+  $('#pared').append(a); $('#generos').append(b);
+}
+$('#pedido').onsubmit = e => { e.preventDefault(); const i = $('#texto'), v = i.value; i.value = ''; if (matchMedia('(pointer:coarse)').matches) i.blur(); pedir(v); };
+$('#mezclar').onclick = () => mezclar();
+$('#pausa').onclick = pausar;
+for (const b of document.querySelectorAll('[data-efecto]')) b.onclick = () => {
+  fx.iniciar(); if (!fx.ctx) return; const d = fx[b.dataset.efecto](fx.ctx.currentTime + .02);
+  if (modo === 'sonando' || modo === 'mezclando') { agachar(.55, 90); setTimeout(() => agachar(1, 350), d * 1000); }
+};
+
+/* El mezclador a mano: al moverlo, el otro plato arranca y suenan los dos. */
+let suelto = true;
+$('#fader').oninput = async e => {
+  const v = e.target.value / 1000;
+  if (modo === 'mezclando') { mezclaEnCurso?.parar(); mezclaEnCurso = null; return moverFader(v); }
+  if (modo !== 'sonando') return moverFader(vivo);
+  if (Math.abs(v - vivo) < .03) return moverFader(v);
+  cargandoEntrada = true; ponerModo('mezclando'); moverFader(v); fx.iniciar();
+  const volver = () => { cargandoEntrada = false; moverFader(vivo); if (modo === 'mezclando') ponerModo('sonando'); };
+  const p = await preparar().catch(() => null); if (!p) return volver();
+  p.env = 1; await aLaVista(p);
+  if (await lograrQueSuene(p) !== 'suena' || modo !== 'mezclando') return volver();
+  const de = oido; await animar(500, k => { oido = de + (fader - de) * k; aplicarVolumen(); }).fin;
+  cargandoEntrada = false; oido = fader; if (suelto) soltar();
+};
+$('#fader').addEventListener('pointerdown', () => suelto = false);
+function soltar() {
+  suelto = true; if (modo !== 'mezclando' || mezclaEnCurso || cargandoEntrada || sigue().estado !== 1) return;
+  if (Math.abs(fader - vivo) < .04 || Math.abs(fader - vivo) > .96) { moverFader(Math.round(fader)); cerrarMezcla(); }
+}
+for (const e of ['change', 'pointerup', 'pointercancel']) $('#fader').addEventListener(e, () => setTimeout(soltar));
+
+function ponerVolumen(v) { ajustes.volumen = Math.round(v); $('#volumen').value = v; guardarAjustes(); fx.volumen(v / 100); aplicarVolumen(); }
+$('#volumen').oninput = e => ponerVolumen(+e.target.value);
+if (SIN_VOLUMEN) $('#cajaVolumen').hidden = true;
+ponerVolumen(ajustes.volumen);
+
+for (const n of ['cambio', 'largo']) for (const r of document.querySelectorAll(`input[name=${n}]`)) { r.checked = r.value === String(ajustes[n]); r.onchange = () => { ajustes[n] = r.value; guardarAjustes(); }; }
+const verSegundos = () => $('#verSegundos').textContent = ajustes.mezcla + ' segundos';
+$('#segundos').value = ajustes.mezcla; verSegundos();
+$('#segundos').oninput = e => { ajustes.mezcla = +e.target.value; guardarAjustes(); verSegundos(); };
+
+$('#origen').textContent = location.origin + '/*';
+function pintarClave(aviso) {
+  const c = memoria.leer('busquedas', {}), n = c.d === diaPacifico() ? c.n : 0, hay = !!ajustes.clave;
+  $('#estadoClave').textContent = aviso || (hay ? `Conectada. Hoy van ${n} de 100 búsquedas.` : `Sin conectar: por ahora suena la música de arranque, ${ARRANQUE.length} temas.`);
+  $('#quitarClave').hidden = !hay; $('#clave').placeholder = hay ? 'Clave guardada, termina en ' + ajustes.clave.slice(-4) : 'Pega la clave';
+}
+$('#formClave').onsubmit = async e => {
+  e.preventDefault(); const v = $('#clave').value.trim(); if (!v) return pintarClave('Pega la clave y toca Conectar.');
+  const antes = ajustes.clave; ajustes.clave = v; pintarClave('Probando la clave…');
+  try { await api('videos', {part: 'id', id: ARRANQUE[0].id}); guardarAjustes(); $('#clave').value = ''; pintarClave(); decir('Búsqueda conectada. Pide lo que quieras.'); }
+  catch (x) { ajustes.clave = antes; pintarClave(queDijo(x)); }
+};
+$('#quitarClave').onclick = () => { ajustes.clave = ''; guardarAjustes(); pintarClave(); };
+pintarClave();
+
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(document.activeElement?.tagName)) return;
+  if (e.key === '/') { e.preventDefault(); $('#texto').focus(); } else if (e.key === 'm') mezclar(); else if (e.key === ' ') { e.preventDefault(); pausar(); }
+});
+
+/* ==================================================================
+   13. AL ABRIR
+   ================================================================== */
+{ const a = memoria.leer('archivo', {}); for (const k in a) if (Date.now() - a[k].t > 6048e5) delete a[k]; memoria.guardar('archivo', a); }
+const sesion = memoria.leer('sesion', null);
+if (sesion?.temas?.length > 1 && Date.now() - sesion.t < 432e5) {
+  const b = $('#retomar'); b.hidden = false; b.textContent = `Seguir donde quedamos, con «${sesion.temas[0].t}»`;
+  b.onclick = () => { fx.iniciar(); if (sesion.estilo?.todos?.length) { const s = sesion.estilo, g = GENEROS.find(x => x.k === s.clave); estilo = {id: ++cuentaEstilos, ...s, reserva: ordenar(s.todos), mas: null}; if (g) estilo.ritmo = g.ritmo; } fila = sesion.temas.map(t => ({...t, e: t.pedido ? undefined : estilo?.id})); decir('Seguimos.'); arrancar(); };
+}
+/* Ícono y datos para instalarla como app. Se arman aquí para que todo viva en un solo archivo. */
+const DISCO = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><path fill="#FFCB05" d="M0 0h512v512H0z"/><circle cx="256" cy="256" r="196" fill="#1A0A10"/><g fill="none" stroke="#fff" stroke-opacity=".13" stroke-width="3"><circle cx="256" cy="256" r="178"/><circle cx="256" cy="256" r="160"/><circle cx="256" cy="256" r="142"/><circle cx="256" cy="256" r="124"/></g><clipPath id="c"><circle cx="256" cy="256" r="104"/></clipPath><g clip-path="url(#c)"><path fill="#C8102E" d="M0 0h512v512H0z"/><g transform="rotate(12 256 256)"><path fill="#0B3D91" d="M256 0h300v512H256z"/><path fill="#FFCB05" d="M241 0h20v512h-20z"/><path fill="#FFFCF3" d="M261 0h8v512h-8z"/></g></g><circle cx="256" cy="256" r="15" fill="#FFCB05"/></svg>`;
+async function vestir() {
+  const im = new Image(); im.src = $('link[rel=icon]').href = 'data:image/svg+xml,' + encodeURIComponent(DISCO); await im.decode();
+  const png = n => { const c = document.createElement('canvas'); c.width = c.height = n; c.getContext('2d').drawImage(im, 0, 0, n, n); return c.toDataURL('image/png'); };
+  $('link[rel=apple-touch-icon]').href = png(192);
+  const aqui = location.origin + location.pathname;
+  const icons = [192, 512].flatMap(n => ['any', 'maskable'].map(purpose => ({src: png(n), sizes: `${n}x${n}`, type: 'image/png', purpose})));
+  $('link[rel=manifest]').href = URL.createObjectURL(new Blob([JSON.stringify({name: 'Pon Otra', short_name: 'Pon Otra', lang: 'es', id: aqui, start_url: aqui, scope: aqui, display: 'standalone', background_color: '#C8102E', theme_color: '#C8102E', icons})], {type: 'application/manifest+json'}));
+}
+
+const EN_LA_WEB = /^https?:$/.test(location.protocol);      // YouTube no funciona en un archivo suelto
+$('#version').textContent = VERSION;
+moverFader(0); pintar();
+decir(EN_LA_WEB ? '' : 'Abre la app desde su dirección web. Como archivo suelto, YouTube no deja poner los videos.', !EN_LA_WEB);
+if (EN_LA_WEB) { cargarYouTube().catch(() => {}); vestir().catch(() => {}); }
+}
+
+</script>
+</body>
+</html>

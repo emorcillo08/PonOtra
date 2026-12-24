@@ -1,0 +1,221 @@
+#!/usr/bin/env python3
+"""
+PRUEBAS DE PON OTRA, con un YouTube simulado.
+
+Uso (guarda este archivo como pruebas.py):
+    python3 pruebas.py pon-otra-v1.html          muestra solo lo que falla y el total
+    python3 pruebas.py pon-otra-v1.html -v       muestra todo
+    python3 pruebas.py pon-otra-v1.html 3 7      corre solo esas partes
+
+Necesita Python con playwright y un Chrome o Chromium. No usa internet.
+OJO: aquí YouTube y su buscador son imitaciones. Pasar estas pruebas no demuestra
+que un video real suene ni que la búsqueda real responda igual.
+"""
+import base64, io, json, math, re, struct, sys, unicodedata, urllib.parse
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+# ---------------------------------------------------------------- YouTube simulado
+YT = r"""
+(() => {
+  const cfg = window.__cfg = Object.assign({latencia: 400, malos: [], dur: 200, bloquear: -1, mudo: -1}, window.__cfg || {});
+  const R = window.__yt = {j: [], ev: [], vol: [], visto: []}, ahora = () => Math.round(performance.now());
+  let mudos = 0;
+  class Player {
+    constructor(id, o) {
+      const el = document.getElementById(id), d = document.createElement('div');
+      d.id = id; d.style.cssText = 'position:absolute;inset:0;background:#223'; el.replaceWith(d);
+      this.d = d; this.e = o.events || {}; this.v = 100; this.m = false; this.s = -1; this.base = 0; this.vid = o.videoId; this.oyo = false; this.n = R.j.push(this) - 1;
+      setTimeout(() => this.e.onReady?.({target: this}), 250);
+      setInterval(() => { if (this.s === 1 && this.getCurrentTime() >= cfg.dur) { this.base = cfg.dur; this.pon(0); } }, 100);
+    }
+    pon(s) { this.s = s; if (s === 1) { this.t0 = performance.now(); this.oyo = true; } R.ev.push([ahora(), this.n, s, this.vid]); this.e.onStateChange?.({data: s, target: this}); }
+    playVideo() {
+      clearTimeout(this.k);
+      const b = this.d.getBoundingClientRect(), z = document.querySelector('#pista').getBoundingClientRect();
+      R.visto.push(Math.round(100 * Math.max(0, Math.min(b.bottom, z.bottom) - Math.max(b.top, z.top)) / b.height));
+      if (cfg.mudo === this.n && !mudos++) return;                                  // video que nunca responde
+      if (cfg.malos.includes(this.vid)) { this.k = setTimeout(() => this.e.onError?.({data: 150}), 200); return; }
+      if (cfg.bloquear === this.n) { this.k = setTimeout(() => this.e.onAutoplayBlocked?.({}), 120); return; }
+      this.pon(3); this.k = setTimeout(() => this.pon(1), cfg.latencia);
+    }
+    pauseVideo() { clearTimeout(this.k); if (this.s === 1) this.base = this.getCurrentTime(); if (this.s === 1 || this.s === 3) this.k = setTimeout(() => this.pon(2), 30); }
+    cueVideoById(x) { clearTimeout(this.k); this.vid = x.videoId || x; this.base = 0; this.oyo = false; this.s = -1; this.k = setTimeout(() => this.pon(5), 100); }
+    getCurrentTime() { return this.s === 1 ? this.base + (performance.now() - this.t0) / 1000 : this.base; }
+    getDuration() { return this.oyo ? cfg.dur : 0; }
+    getVideoData() { return {video_id: this.vid, title: 'Rubén Blades - Patria (Video Oficial)', author: 'Rubén Blades'}; }
+    setVolume(v) { this.v = v; R.vol.push([ahora(), this.n, v]); }
+    getVolume() { return this.v; } mute() { this.m = true; } unMute() { this.m = false; } isMuted() { return this.m; }
+  }
+  window.YT = {Player}; setTimeout(() => window.onYouTubeIframeAPIReady?.(), 40);
+})();
+"""
+
+# ---------------------------------------------------------------- Buscador simulado
+# (título, canal, duración, vistas) como los devuelve YouTube, con todo y basura
+SALSA = [('20 Grandes Éxitos de Gilberto Santa Rosa - Sus Mejores Exitos', 'Poca Bandas', 'PT1H32M10S', 24e5), ('Tú me recordarás - Salsa Clásica (con letras - lyrics)', 'vikingomusic', 'PT3M19S', 48e6), ("Oscar D'León - Llorarás (Visualizer)", 'OscarDLeonVEVO', 'PT3M42S', 1e7), ("Oscar D'Leon - LLoraras - Salsa (Music Video HD) Audio Original | Dj Intro", 'DJ EDUARDO', 'PT3M51S', 129e6), ('Lebrón Brothers - Salsa y Control (Audio Oficial)', 'LeBrón Brothers', 'PT3M48S', 15e5), ('Grupo Niche - Algo Que Se Quede (Video Oficial)', 'Grupo Niche', 'PT3M52S', 336e6), ('SALSA ROMÁNTICA MIX 2026', 'DJ X', 'PT58M1S', 9e5), ('Carlos Brito - Tú Loco Loco y Yo Tranquilo (Live)', 'CarlosBritoVEVO', 'PT3M22S', 25e6), ("Adolescent's Orquesta - Recuerdos (Letra Oficial)", "Adolescent's Orquesta", 'PT3M59S', 71e6), ('Vivir Mi Vida KARAOKE - Marc Anthony', 'Karaoke Latino', 'PT4M10S', 5e6), ('Lluvia', 'Eddie Santiago - Topic', 'PT4M57S', 11e7), ('La Cura', 'Frankie Ruíz - Topic', 'PT5M2S', 8e7), ('Tú Con Él', 'Frankie Ruíz - Topic', 'PT4M45S', 9e7), ('Cali Pachanguero, Grupo Niche - Video Oficial', 'Codiscos', 'PT4M53S', 129e6), ('Grupo Niche - Cali Pachanguero 40 Años (Video Oficial)', 'Grupo Niche', 'PT5M1S', 9e6), ('En vivo ahora: radio salsa', 'Radio', 'P0D', 1e3), ('Marc Anthony - Vivir Mi Vida (Official Video)', 'marcanthonyVEVO', 'PT4M12S', 15e8)]
+PEDRO = [('Ruben Blades Pedro Navaja Video Original', 'MrJulio1959', 'PT7M24S', 4e7), ('Pedro Navaja', 'Willie Colón & Rubén Blades - Topic', 'PT7M23S', 19e7), ('Rubén Blades - Pedro Navaja (Letra)', 'Letras Salsa', 'PT7M20S', 3e6), ('PEDRO NAVAJA - RUBEN BLADES EN VIVO', 'Conciertos', 'PT9M1S', 9e5), ('Rubén Blades - Pedro Navaja [Audio Oficial]', 'Fania Records', 'PT7M22S', 5e6), ('Orquesta Platería - Pedro Navaja', 'Orquesta Platería', 'PT7M10S', 2e6), ('Plástico', 'Willie Colón & Rubén Blades - Topic', 'PT6M37S', 9e6)]
+BLADES = [('Pedro Navaja', 'Willie Colón & Rubén Blades - Topic', 'PT7M23S', 19e7), ('Plástico', 'Willie Colón & Rubén Blades - Topic', 'PT6M37S', 9e6), ('Rubén Blades - Patria', 'Rubén Blades', 'PT4M15S', 7e6), ('Rubén Blades - Amor y Control (Official Audio)', 'RubenBladesVEVO', 'PT4M51S', 9e6), ('Rubén Blades - Decisiones', 'Rubén Blades', 'PT5M5S', 8e6), ('Buscando Guayaba', 'Willie Colón & Rubén Blades - Topic', 'PT5M43S', 6e6), ('Rubén Blades - Ligia Elena', 'Fania Records', 'PT5M50S', 4e6), ('Rubén Blades - Maestra Vida (Remastered 2025)', 'Fania Records', 'PT5M10S', 3e6), ('Rubén Blades - El Cantante', 'Rubén Blades', 'PT5M40S', 2e6), ('Rubén Blades - Todos Vuelven', 'Rubén Blades', 'PT5M12S', 2e6), ('Rubén Blades - Sin Tu Cariño', 'Fania Records', 'PT5M0S', 2e6)]
+BASE = {}
+def meter(pre, lista):
+    ids = [f'{pre}{i:08d}' for i in range(len(lista))]; BASE.update(zip(ids, lista)); return ids
+LISTAS = {'salsa romantica': meter('sal', SALSA), 'pedro navaja': meter('ped', PEDRO), 'ruben blades': meter('bla', BLADES)}
+SIN_PERMISO, FUERA_DE_PANAMA = LISTAS['ruben blades'][9], LISTAS['ruben blades'][10]
+sin_tildes = lambda t: unicodedata.normalize('NFD', t).encode('ascii', 'ignore').decode().lower()
+class Buscador:
+    def __init__(s): s.falla = None; s.pedidos = []
+    def __call__(s, ruta, q):
+        s.pedidos.append(ruta)
+        if s.falla: return s.falla
+        if q.get('key') == 'mala': return 400, {'error': {'code': 400, 'message': 'API key not valid.', 'details': [{'reason': 'API_KEY_INVALID'}]}}
+        if ruta == 'search': return 200, {'items': [{'id': {'videoId': i}} for i in LISTAS.get(sin_tildes(q['q'].split(' -')[0]), [])]}
+        if ruta == 'playlistItems': return 200, {'items': [{'contentDetails': {'videoId': i}} for i in LISTAS['ruben blades'][:5]]}
+        r = []
+        for i in q['id'].split(','):
+            if i in BASE:
+                t, c, d, v = BASE[i]; cd = {'duration': d}
+                if i == FUERA_DE_PANAMA: cd['regionRestriction'] = {'blocked': ['PA']}
+                r.append({'id': i, 'snippet': {'title': t, 'channelTitle': c}, 'contentDetails': cd, 'statistics': {'viewCount': str(int(v))}, 'status': {'embeddable': i != SIN_PERMISO}})
+            else: r.append({'id': i})
+        return 200, {'items': r}
+
+# ---------------------------------------------------------------- Herramientas
+GANCHO = 'window.__p={partir,entender,parecidas,sinRepetir,fx,RITMOS,ARRANQUE,GENEROS,norm,estilo:()=>estilo,fila:()=>fila};'
+def abrir_navegador(p):
+    a = ['--autoplay-policy=user-gesture-required', '--no-sandbox']
+    for ruta in (None, '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'):
+        try: return p.chromium.launch(args=a, **({'executable_path': ruta} if ruta else {}))
+        except Exception as e: ult = e
+    raise ult
+class Caso:
+    def __init__(s, nav, html, w=1280, h=720, cel=False, cfg=None, api=None, ajustes=None):
+        s.c = nav.new_context(viewport={'width': w, 'height': h}, has_touch=cel, is_mobile=cel, locale='es-PA', timezone_id='America/Panama'); s.g = s.c.new_page(); s.err = []
+        s.g.on('pageerror', lambda e: s.err.append(str(e)))
+        if cfg: s.g.add_init_script('window.__cfg=' + json.dumps(cfg))
+        if ajustes: s.g.add_init_script(f"localStorage.getItem('ponotra.ajustes')||localStorage.setItem('ponotra.ajustes',{json.dumps(json.dumps(ajustes))})")
+        def ruta(r):
+            u = r.request.url; q = urllib.parse.urlparse(u)
+            if u.startswith('https://ponotra.test/'): return r.fulfill(body=html, content_type='text/html; charset=utf-8') if q.path == '/' else r.fulfill(status=404, body='')
+            if 'youtube.com/iframe_api' in u: return r.fulfill(body=YT, content_type='text/javascript')
+            if 'googleapis.com/youtube' in u and api:
+                st, j = api(q.path.split('/')[-1], dict(urllib.parse.parse_qsl(q.query))); return r.fulfill(status=st, body=json.dumps(j), content_type='application/json', headers={'access-control-allow-origin': '*'})
+            return r.abort()
+        s.c.route('**/*', ruta); s.g.goto('https://ponotra.test/'); s.g.wait_for_timeout(200)
+    def js(s, x, *a): return s.g.evaluate(x, *a)
+    def esperar(s, ms): s.g.wait_for_timeout(ms)
+    def modo(s): return s.js('document.body.dataset.modo')
+    def hasta(s, m, ms=45000): s.g.wait_for_function('m=>document.body.dataset.modo===m', arg=m, timeout=ms)
+    def dice(s): return s.g.inner_text('#dj')
+    def pedir(s, t, ms=350): s.g.fill('#texto', t); s.g.press('#texto', 'Enter'); s.esperar(ms)
+    def ritmo(s, n): s.g.click(f'#pared button:has-text("{n}")'); s.hasta('sonando'); s.esperar(600)
+    def plato(s, n): return s.js('n=>{const c=document.querySelector("#plato"+n);return {rol:c.querySelector(".rol").textContent,tema:c.querySelector(".tema").textContent,artista:c.querySelector(".artista").textContent}}', n)
+    def fila(s): return s.js('[...document.querySelectorAll("#fila strong")].map(x=>x.textContent)')
+    def eventos(s): return s.js('__yt.ev')
+    def cerrar(s, ver): ver('sin errores de código', not s.err, s.err[:2]); s.c.close()
+def tramos(ev):
+    ab, r = {}, []
+    for t, n, e, v in ev:
+        if e == 1 and n not in ab: ab[n] = (t, v)
+        elif e in (0, 2, 5) and n in ab: r.append((n, ab[n][1], ab[n][0], t)); del ab[n]
+    fin = max([x[0] for x in ev] + [0]); return sorted(r + [(n, v, a, fin) for n, (a, v) in ab.items()], key=lambda x: x[2])
+def encimados(tr): return sum(max(0, min(a[3], b[3]) - max(a[2], b[2])) for i, a in enumerate(tr) for b in tr[i + 1:] if a[0] != b[0])
+MERENGUES = {'Suavemente', 'Tu Sonrisa', 'Nuestra Canción', 'La Bilirrubina', 'La Dueña del Swing', 'Tiburón', 'Guallando', 'Niña Bonita', 'Si Antes Te Hubiera Conocido'}
+
+# ---------------------------------------------------------------- Las pruebas
+def p1(C, ver):
+    "Cambio automático"
+    c = C(cfg={'dur': 16, 'latencia': 600}); c.ritmo('Reguetón'); s = c.plato(2)['tema']; c.hasta('cambiando'); c.hasta('sonando'); c.esperar(400); tr = tramos(c.eventos())
+    ver('nunca suenan dos videos a la vez cuando cambia solo', encimados(tr) == 0, f'{encimados(tr)} ms'); ver('entra el que estaba anunciado', c.plato(2)['tema'] == s and c.plato(2)['rol'] == 'Suena', c.plato(2))
+    ver('entre pausa y arranque pasa poco', tr[1][2] - tr[0][3] < 1200, f'{tr[1][2] - tr[0][3]} ms'); ver('el otro plato ya tiene la próxima', c.plato(1)['rol'] == 'Sigue' and c.plato(1)['tema'] != s, c.plato(1))
+    c.hasta('cambiando'); c.hasta('sonando'); c.hasta('cambiando'); c.hasta('sonando'); tr = tramos(c.eventos()); ver('tres cambios seguidos sin encimar', encimados(tr) == 0 and len(tr) >= 4, len(tr)); c.cerrar(ver)
+    c = C(cfg={'dur': 200, 'latencia': 200}, ajustes={'largo': 60}); c.ritmo('Salsa'); c.js('__yt.j[0].base=57'); c.hasta('cambiando', 8000); ver('respeta el largo elegido en Ajustes', True); c.cerrar(ver)
+def p2(C, ver):
+    "Pedidos mientras suena (sin clave)"
+    c = C(); c.ritmo('Salsa'); a = c.plato(1)['tema']; n = len([e for e in c.eventos() if e[1] == 0]); c.pedir('ponme un poco de merengue por favor')
+    ver('la que suena no se toca', c.plato(1)['tema'] == a and c.modo() == 'sonando' and len([e for e in c.eventos() if e[1] == 0]) == n); ver('la próxima ya es del ritmo pedido', c.plato(2)['tema'] in MERENGUES, c.plato(2)); ver('la fila también', set(c.fila()) <= MERENGUES and len(c.fila()) >= 5, c.fila())
+    c.pedir('Despacito'); ver('una canción puntual se pone de próxima', c.plato(2)['tema'] == 'Despacito', c.dice()); c.pedir('Bailando'); ver('la segunda espera su turno', c.fila()[0] == 'Bailando', c.fila()); c.pedir('Shakira'); ver('cambiar de música respeta las pedidas', 'Bailando' in c.fila() and c.plato(2)['tema'] == 'Despacito', c.fila())
+    c.pedir('heavy metal finlandés'); ver('si no la tiene, explica qué hacer', 'Conecta la búsqueda' in c.dice(), c.dice()); c.pedir('bájale'); ver('volumen por texto', 'Volumen en 85' in c.dice(), c.dice()); ver('y la música siguió', c.modo() == 'sonando' and c.plato(1)['tema'] == a); c.cerrar(ver)
+    c = C(); c.pedir('Queen'); c.hasta('sonando'); c.esperar(500); ver('un artista con una sola canción arranca y después sigue algo parecido', c.plato(1)['tema'] == 'Another One Bites the Dust' and len(c.fila()) >= 5, c.fila()); c.pedir('Michael Jackson'); ver('dos canciones de un artista entran juntas', {'Billie Jean', 'Beat It'} <= set([c.plato(2)['tema']] + c.fila()), c.fila())
+    c.pedir('https://youtu.be/abcdefghijk', 500); ver('un enlace entra con su título', 'Patria' in [c.plato(2)['tema']] + c.fila() or 'Video de YouTube' in c.fila(), [c.plato(2)['tema']] + c.fila()); c.cerrar(ver)
+def p3(C, ver):
+    "Mezcla a mano"
+    c = C(ajustes={'mezcla': 4}); c.ritmo('Pop latino'); c.g.click('#mezclar'); c.hasta('mezclando'); c.hasta('sonando'); c.esperar(250); tr = tramos(c.eventos()); e = encimados(tr); ver('las dos suenan encimadas durante la mezcla', 3600 < e < 4800, f'{e} ms')
+    u, pot = {0: 100, 1: 0}, []
+    for t, n, x in c.js('__yt.vol'):
+        u[n] = x
+        if tr[1][2] <= t <= tr[1][2] + 4000: pot.append((u[0] / 100) ** 2 + (u[1] / 100) ** 2)
+    ver('el volumen total no se hunde a mitad', min(pot) > .92 and max(pot) < 1.08, f'{min(pot):.2f} a {max(pot):.2f}'); ver('queda la nueva a tope', u[1] == 100 and c.plato(2)['rol'] == 'Suena'); c.cerrar(ver)
+    c = C(cfg={'latencia': 500}); c.ritmo('Bachata'); b = c.g.locator('#fader').bounding_box(); y = b['y'] + b['height'] / 2; X = lambda k: b['x'] + 16 + (b['width'] - 32) * k; m = c.g.mouse
+    m.move(X(0), y); m.down(); m.move(X(.5), y, steps=6); c.esperar(200); ver('no baja la que suena mientras la otra carga', c.js('__yt.j[0].v') >= 98); c.esperar(1300); v = c.js('__yt.j.map(j=>[j.s,j.v])'); ver('a la mitad suenan parejas', v[0][0] == v[1][0] == 1 and abs(v[0][1] - 71) < 4 and abs(v[1][1] - 71) < 4, v)
+    m.move(X(1), y, steps=5); m.up(); c.esperar(700); ver('al llegar al otro lado termina', c.modo() == 'sonando' and c.plato(2)['rol'] == 'Suena', c.modo()); m.move(X(1), y); m.down(); m.move(X(.7), y, steps=4); c.esperar(1300); m.move(X(1), y, steps=4); m.up(); c.esperar(500); ver('si te arrepientes, sigue la misma', c.modo() == 'sonando' and c.plato(2)['rol'] == 'Suena', c.modo())
+    c.js('__yt.j[0].playVideo()'); c.hasta('mezclando'); ver('dar play dentro del otro video también mezcla', True); c.cerrar(ver)
+def p4(C, ver):
+    "Cuando YouTube falla o se demora"
+    malos = ['DiItGE3eAyQ', '7zp1TbLFPp8', 'hXI8RQYC36Q', '_I_D_8Z4sJE', 'wnJ6LuUFpMo', 'TmKh7lAwnBI']; c = C(cfg={'dur': 16, 'malos': malos}); c.g.click('#pared button:has-text("Reguetón")'); c.hasta('sonando'); ver('salta los videos que no se dejan', c.plato(1)['tema'] in {'Tití Me Preguntó', 'Provenza', 'Tusa', 'Quédate (Sesión 52)'}, c.plato(1)); c.hasta('cambiando'); c.hasta('sonando'); ver('también al cambiar solo, sin encimar', encimados(tramos(c.eventos())) == 0); c.cerrar(ver)
+    c = C(cfg={'dur': 16, 'bloquear': 1}); c.ritmo('Salsa'); s = c.plato(2)['tema']; c.hasta('cambiando'); c.hasta('sonando'); ver('si el navegador bloquea un plato, sigue en el otro', c.plato(1)['tema'] == s and c.plato(1)['rol'] == 'Suena', c.plato(1)); c.cerrar(ver)
+    c = C(cfg={'dur': 16}); c.ritmo('Salsa'); s = c.plato(2)['tema']; c.js('__cfg.latencia=7000'); c.hasta('cambiando'); c.hasta('sonando'); ver('un anuncio de 7 s antes del tema: espera y entra el mismo', c.plato(2)['tema'] == s, c.plato(2)); c.cerrar(ver)
+    c = C(cfg={'dur': 16, 'mudo': 1}); c.ritmo('Salsa'); c.hasta('cambiando'); c.hasta('sonando'); ver('un video que nunca responde: sigue con otro', c.plato(2)['rol'] == 'Suena'); c.cerrar(ver)
+def p5(C, ver):
+    "Pausa, fila y sesión"
+    c = C(); c.ritmo('Cumbia'); c.g.click('#pausa'); c.hasta('pausado'); c.esperar(450); ver('pausa', c.js('__yt.j[0].s') == 2); c.g.click('#pausa'); c.hasta('sonando'); c.esperar(200); ver('sigue a volumen completo', c.js('__yt.j[0].v') == 100)
+    f = c.fila(); c.g.click('#fila li:nth-child(3) .acc button:first-child'); c.esperar(250); ver('adelantar una de la fila', c.plato(2)['tema'] == f[2], c.plato(2)); f = c.fila(); c.g.click('#fila li:nth-child(1) .acc button:last-child'); c.esperar(150); ver('quitar una de la fila', f[0] not in c.fila()); s = c.plato(2)['tema']; c.g.click('#plato2 .tiempo button'); c.esperar(250); ver('cambiar la que espera', c.plato(2)['tema'] != s)
+    for x in 'corneta scratch sirena redoble'.split(): c.g.click(f'[data-efecto={x}]')
+    c.esperar(2700); ver('los efectos bajan la música y la devuelven', c.js('__yt.j[0].v') == 100); t = c.plato(1)['tema']; c.g.reload(); c.esperar(300); ver('al recargar ofrece seguir donde quedó', t in c.g.inner_text('#retomar')); c.g.click('#retomar'); c.hasta('sonando'); ver('y retoma el mismo tema', c.plato(1)['tema'] == t); c.cerrar(ver)
+    c = C(cfg={'dur': 14}); c.pedir('Queen'); c.hasta('sonando'); c.pedir('vacía la fila'); ver('vaciar la fila no toca la que suena', c.modo() == 'sonando' and not c.fila()); c.js("window.__m=[];new MutationObserver(()=>__m.push(document.body.dataset.modo)).observe(document.body,{attributes:true,attributeFilter:['data-modo']})"); c.hasta('terminado'); ver('al final espera, sin parpadeos', c.js('__m') == ['terminado'], c.js('__m')); c.pedir('cumbia'); c.hasta('sonando'); ver('un pedido nuevo la vuelve a arrancar', c.plato(1)['tema'] != 'Another One Bites the Dust'); c.cerrar(ver)
+def p6(C, ver):
+    "Entender pedidos y limpiar títulos"
+    c = C(); P = lambda t, k: c.js('([t,k])=>{const r=__p.partir(t,k);return r.a+" | "+r.t}', [t, k]); E = lambda t: c.js('t=>{const r=__p.entender(t);return r.que+(r.texto?":"+r.texto:"")+(r.id?":"+r.id:"")}', t)
+    for t, k, e in [('Luis Fonsi - Despacito ft. Daddy Yankee', 'LuisFonsiVEVO', 'Luis Fonsi | Despacito ft. Daddy Yankee'), ('21. El Perdón - Nicky Jam y Enrique Iglesias (Official Music Video YTMAs)', 'NickyJamTV', 'Nicky Jam y Enrique Iglesias | El Perdón'), ('X (EQUIS) - Nicky Jam x J. Balvin | Video Oficial (Prod. Afro Bros & Jeon)', 'NickyJamTV', 'Nicky Jam x J. Balvin | X (Equis)'), ('BAD BUNNY x JHAY CORTEZ - DÁKITI (Video Oficial)', 'Bad Bunny', 'Bad Bunny x Jhay Cortez | Dákiti'), ('"ASÍ SOY YO" - VIDEO OFICIAL - SAMY Y SANDRA SANDOVAL', 'Samy y Sandra Sandoval', 'Samy y Sandra Sandoval | Así Soy Yo'), ('Elvis Crespo - Nuestra Cancion (Cover Audio)', 'ElvisCrespoVEVO', 'Elvis Crespo | Nuestra Cancion'), ('a-ha - Take On Me (Official Video) [4K]', 'a-ha', 'a-ha | Take On Me'), ('La Bilirrubina', 'Juan Luis Guerra 4.40 - Topic', 'Juan Luis Guerra 4.40 | La Bilirrubina'), ('Guns N&#39; Roses - Sweet Child O&#39; Mine (Official Music Video)', 'GunsNRosesVEVO', "Guns N' Roses | Sweet Child O' Mine")]: ver('título: ' + t[:45], P(t, k) == e, P(t, k))
+    for t, e in [('ponme salsa vieja por favor', 'musica:salsa vieja'), ('DJ, quiero escuchar un poco de Rubén Blades', 'musica:Rubén Blades'), ('¡Pon otra!', 'mezclar'), ('la siguiente', 'mezclar'), ('cámbiala ya', 'mezclar'), ('música para cenar', 'musica:música para cenar'), ('Suéltame un reguetón', 'musica:reguetón'), ('https://youtu.be/YXnjy5YlDwk?si=abc', 'enlace:YXnjy5YlDwk'), ('https://www.youtube.com/playlist?list=PLabcdefghijklmnop', 'lista:PLabcdefghijklmnop'), ('pausa', 'pausar'), ('La Bilirrubina', 'musica:La Bilirrubina'), ('la bachata', 'musica:la bachata'), ('vacía la fila', 'vaciar')]: ver('pedido: ' + t[:45], E(t) == e, E(t))
+    ids = c.js('__p.ARRANQUE.map(t=>t.id)'); ver('la música de arranque no tiene repetidas ni ids mal copiados', len(ids) == len(set(ids)) and all(re.fullmatch(r'[\w-]{11}', i) for i in ids), len(ids)); ver('cada ritmo tiene música', c.js('__p.GENEROS.every(g=>__p.ARRANQUE.filter(t=>t.g.includes(g.k)).length>=6)')); c.cerrar(ver)
+def p7(C, ver):
+    "Búsqueda con clave"
+    api = Buscador(); c = C(api=api); est = lambda: c.g.inner_text('#estadoClave'); c.g.fill('#clave', 'mala'); c.g.click('#formClave .fuerte'); c.esperar(250); ver('clave mala: lo dice y no la guarda', 'no es válida' in est() and not c.js("JSON.parse(localStorage.getItem('ponotra.ajustes')||'{}').clave"), est()); c.g.fill('#clave', 'buena-1234'); c.g.click('#formClave .fuerte'); c.esperar(250); ver('clave buena: conecta', 'Conectada' in est(), est())
+    c.pedir('ponme salsa romántica'); c.hasta('sonando'); c.esperar(400); st = c.js('__p.estilo().todos.map(t=>t.a+" | "+t.t)'); todo = sin_tildes(' '.join(st)); ver('deja fuera mixes largos, karaokes y transmisiones', not re.search('grandes exitos|mix|karaoke|radio', todo), st); ver('sin canciones repetidas', todo.count('pachanguero') == 1 and todo.count('lloraras') == 1, st); ver('quedan suficientes', len(st) >= 9, len(st)); ver('gasta una sola búsqueda', api.pedidos.count('search') == 1, api.pedidos.count('search'))
+    c.pedir('Pedro Navaja'); ver('una canción: elige una sola versión', c.plato(2)['tema'] == 'Pedro Navaja' and 'Pedro Navaja' not in c.fila(), c.plato(2)); ver('la música que iba sigue después', len(c.fila()) >= 6)
+    c.pedir('Rubén Blades'); st = c.js('__p.estilo().todos.map(t=>t.t)'); ver('un artista: varias canciones', len(st) == 9, st); ver('respeta país y permiso', 'Todos Vuelven' not in st and 'Sin Tu Cariño' not in st); k = len(api.pedidos); c.pedir('ruben blades'); ver('repetir un pedido no gasta otra búsqueda', len(api.pedidos) == k)
+    c.pedir('https://www.youtube.com/playlist?list=PLabcdefghijklmnop'); ver('abre una lista', c.js('__p.estilo().nombre') == 'tu lista', c.dice()); c.pedir('zzz qqq'); ver('sin resultados: lo explica', 'no me dio canciones' in c.dice(), c.dice())
+    api.falla = (403, {'error': {'code': 403, 'errors': [{'reason': 'quotaExceeded'}]}}); c.pedir('shakira'); ver('cuota agotada: avisa y usa la música de arranque', 'Se acabaron las búsquedas' in c.dice(), c.dice()); api.falla = (403, {'error': {'code': 403, 'details': [{'reason': 'API_KEY_HTTP_REFERRER_BLOCKED'}]}}); c.pedir('otra cosa rara'); ver('clave de otro sitio: dice cuál agregar', 'https://ponotra.test/*' in c.dice(), c.dice()); ver('la música nunca paró', c.modo() == 'sonando' and not [e for e in c.eventos() if e[1] == 0 and e[2] == 2]); c.cerrar(ver)
+def p8(C, ver):
+    "Pantallas y reglas de YouTube"
+    M = """()=>{const P=document.querySelector('#pista'),z=P.getBoundingClientRect();return {v:[...document.querySelectorAll('.video')].map(v=>{const b=v.getBoundingClientRect();let t=0;for(let i=1;i<10;i++)for(let j=1;j<10;j++){const x=b.left+b.width*i/10,y=b.top+b.height*j/10;if(y<z.top+1||y>z.bottom-1)continue;const e=document.elementFromPoint(x,y);if(!e||!v.contains(e))t++}return [b.width,b.height,t]}),d:document.documentElement.scrollWidth-innerWidth+P.scrollWidth-P.clientWidth,s:document.fonts.size}}"""
+    for n, w, h, cel in [('celular chico', 360, 640, 1), ('celular', 390, 760, 1), ('celular grande', 412, 840, 1), ('celular acostado', 844, 390, 1), ('tableta', 800, 1180, 1), ('laptop', 1280, 620, 0), ('monitor', 1440, 800, 0), ('tele', 1920, 1080, 0)]:
+        c = C(w=w, h=h, cel=bool(cel)); d0 = c.js(M)['d']; c.ritmo('Navidad'); r = c.js(M); ver(n + ': videos de 200 px o más', all(a >= 200 and b >= 200 for a, b, _ in r['v']), r['v']); ver(n + ': nada tapa los videos', all(t == 0 for *_, t in r['v']), r['v']); ver(n + ': nada se sale de la pantalla', d0 <= 0 and r['d'] <= 0, (d0, r['d'])); c.cerrar(ver)
+    c = C(w=390, h=760, cel=True, cfg={'dur': 16}); c.ritmo('Salsa')
+    for _ in range(2): c.esperar(500); c.js("document.querySelector('#ajustes').scrollIntoView({behavior:'instant'})"); c.hasta('cambiando'); c.hasta('sonando')
+    ver('el video que arranca solo queda a la vista, aunque estés más abajo', min(c.js('__yt.visto')) >= 60, c.js('__yt.visto')); c.cerrar(ver)
+def p9(C, ver):
+    "Sonido de los efectos"
+    J = """async([q,s])=>{const {fx,RITMOS}=__p,g={ctx:fx.ctx,sal:fx.sal,ruido:fx.ruido,eco:fx.eco},c=new OfflineAudioContext(1,44100*s,44100);fx.montar(c);
+      if(RITMOS[q]){const r=RITMOS[q],d=60/r.bpm/4;fx.subida(.04,2.3);let k=0;for(let t=.89;k<24;t+=d,k++)for(const i in r.p)if(r.p[i].includes(k%16))fx.golpe(i,t,Math.min(1,.45+k/14)*.8);fx.remate(.89+d*24,.75)}else if(q==='rebobinar')fx.rebobinar(.05);else fx[q](.05);
+      const a=(await c.startRendering()).getChannelData(0);Object.assign(fx,g);let p=0,e=0;for(const x of a){p=Math.max(p,Math.abs(x));e+=x*x}return [p,Math.sqrt(e/a.length)]}"""
+    c = C(); c.ritmo('Salsa'); r = {q: c.js(J, [q, s]) for q, s in [('corneta', 2), ('scratch', 1), ('sirena', 3), ('redoble', 2), ('rebobinar', 2)] + [(k, 5) for k in c.js('Object.keys(__p.RITMOS)')]}; ver('ningún efecto satura', all(p < 1 for p, _ in r.values()), {k: round(v[0], 2) for k, v in r.items()}); ver('todos se oyen', all(e > .01 for _, e in r.values()), {k: round(v[1], 3) for k, v in r.items()}); c.cerrar(ver)
+    for m in ('percusion', 'rebobinado', 'suave'):
+        c = C(cfg={'dur': 16, 'latencia': 600}, ajustes={'cambio': m}); c.ritmo('Salsa'); c.js("()=>{const {fx}=__p,a=fx.ctx.createAnalyser();a.fftSize=2048;fx.sal.connect(a);const d=new Float32Array(2048);window.__n=[];setInterval(()=>{a.getFloatTimeDomainData(d);let s=0;for(const x of d)s+=x*x;__n.push([performance.now(),Math.sqrt(s/2048),__yt.j.some(j=>j.s===1&&j.v>=8)])},40)}"); c.hasta('cambiando'); c.hasta('sonando'); c.esperar(200)
+        peor, ini = 0, None
+        for t, e, v in c.js('__n'):
+            if v or e > .012: ini = None
+            else: ini = ini or t; peor = max(peor, t - ini)
+        ver(f'cambio «{m}» sin silencios', peor < 400, f'{peor:.0f} ms'); c.cerrar(ver)
+
+def main():
+    a = sys.argv[1:]; v = '-v' in a; partes = {int(x) for x in a if x.isdigit()}; arch = [Path(x) for x in a if x.endswith(('.html', '.htm'))]
+    if not arch: arch = sorted(Path('.').glob('pon-otra-v*.html'), key=lambda f: int(re.search(r'v(\d+)', f.name)[1]))[-1:]
+    if not arch: sys.exit('Dime qué archivo probar: python3 pruebas.py pon-otra-v1.html')
+    html = arch[0].read_text('utf-8'); html, n = re.subn(r'\}\s*</script>\s*</body>', lambda _: GANCHO + '\n}\n</script>\n</body>', html); assert n == 1, 'No encontré el final del código para enganchar las pruebas'
+    print('Probando', arch[0].name); bien, mal = 0, []
+    with sync_playwright() as p:
+        nav = abrir_navegador(p)
+        for i, f in enumerate((p1, p2, p3, p4, p5, p6, p7, p8, p9), 1):
+            if partes and i not in partes: continue
+            print(f'{i}. {f.__doc__}', flush=True)
+            def ver(nombre, ok, det=''):
+                nonlocal bien
+                if ok: bien += 1
+                else: mal.append(f'{i}. {nombre}')
+                if v or not ok: print('   ', 'bien ' if ok else 'FALLA', nombre, '' if ok or det == '' else f'  [{det}]', flush=True)
+            try: f(lambda **k: Caso(nav, html, **k), ver)
+            except Exception as e: mal.append(f'{i}. se detuvo: {str(e).splitlines()[0]}'); print('    FALLA se detuvo:', str(e).splitlines()[0], flush=True)
+        nav.close()
+    print(f'\n{bien} bien, {len(mal)} fallas'); [print('  -', m) for m in mal]; sys.exit(bool(mal))
+if __name__ == '__main__': main()
