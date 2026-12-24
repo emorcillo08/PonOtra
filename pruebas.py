@@ -3,9 +3,9 @@
 PRUEBAS DE PON OTRA BY MUNDI, con un YouTube simulado.
 
 Uso (guarda este archivo como pruebas.py):
-    python3 pruebas.py pon-otra-v7.html          muestra solo lo que falla y el total
-    python3 pruebas.py pon-otra-v7.html -v       muestra todo
-    python3 pruebas.py pon-otra-v7.html 3 7      corre solo esas partes
+    python3 pruebas.py pon-otra-v8.html          muestra solo lo que falla y el total
+    python3 pruebas.py pon-otra-v8.html -v       muestra todo
+    python3 pruebas.py pon-otra-v8.html 3 7      corre solo esas partes
 
 Junto al HTML deben estar manifest.webmanifest, la carpeta icons y netlify.toml.
 Necesita Python con playwright y un Chrome o Chromium. No usa internet.
@@ -26,7 +26,7 @@ YT = r"""
     constructor(id, o) {
       const el = document.getElementById(id), d = document.createElement('div');
       d.id = id; d.style.cssText = 'position:absolute;inset:0;background:#223'; el.replaceWith(d);
-      this.d = d; this.e = o.events || {}; this.v = 100; this.m = false; this.s = -1; this.base = 0; this.vid = o.videoId; this.oyo = false; this.n = R.j.push(this) - 1;
+      this.d = d; this.e = o.events || {}; this.v = 100; this.m = false; this.s = -1; this.base = 0; this.vid = o.videoId; this.oyo = false; this.fs = o.playerVars?.fs; this.n = R.j.push(this) - 1;
       setTimeout(() => this.e.onReady?.({target: this}), 250);
       setInterval(() => { if (this.s === 1 && this.getCurrentTime() >= cfg.dur) { this.base = cfg.dur; this.pon(0); } }, 100);
     }
@@ -92,9 +92,10 @@ def abrir_navegador(p):
 CARPETA = Path('.')      # donde está el HTML que se prueba, con el manifest y los íconos al lado
 TIPOS = {'.webmanifest': 'application/manifest+json', '.png': 'image/png'}
 class Caso:
-    def __init__(s, nav, html, w=1280, h=720, cel=False, cfg=None, api=None, ajustes=None):
+    def __init__(s, nav, html, w=1280, h=720, cel=False, cfg=None, api=None, ajustes=None, sin_grande=False):
         s.c = nav.new_context(viewport={'width': w, 'height': h}, has_touch=cel, is_mobile=cel, locale='es-PA', timezone_id='America/Panama'); s.g = s.c.new_page(); s.err = []
         s.g.on('pageerror', lambda e: s.err.append(str(e)))
+        if sin_grande: s.g.add_init_script("Object.defineProperty(Document.prototype,'fullscreenEnabled',{get:()=>false})")
         if cfg: s.g.add_init_script('window.__cfg=' + json.dumps(cfg))
         if ajustes: s.g.add_init_script(f"localStorage.getItem('ponotra.ajustes')||localStorage.setItem('ponotra.ajustes',{json.dumps(json.dumps(ajustes))})")
         def ruta(r):
@@ -274,16 +275,38 @@ def p12(C, ver):
         dictar(700, **g); ver(f'sin pedido, siempre avisa: {g or "silencio"}', d in c.dice() and c.modo() == 'sonando', c.dice())
     c.js("()=>window.__guion={r:[['pon la bilirrubina'],['pon la',' bilirrubina']]}"); c.g.click('#mic'); c.esperar(1000); ver('en la computadora, los trozos se unen', 'La Bilirrubina' in c.dice() or 'la bilirrubina' in c.dice().lower(), c.dice()); c.cerrar(ver)
 
+def p14(C, ver):
+    "Pantalla completa"
+    VE = """()=>{const W=innerWidth,H=innerHeight,m=document.querySelector('.mesa').getBoundingClientRect();return {fs:document.fullscreenElement?.className||'',W,H,barra:Math.round(m.height),v:[...document.querySelectorAll('.video')].map(v=>{const b=v.getBoundingClientRect();let t=0;
+      for(let i=1;i<10;i++)for(let j=1;j<10;j++){const x=b.left+b.width*i/10,y=b.top+b.height*j/10;if(x<0||x>=W||y<0||y>=H)continue;const e=document.elementFromPoint(x,y);if(!v.contains(e))t++}
+      return {w:Math.round(b.width),h:Math.round(b.height),ve:Math.round(100*Math.max(0,Math.min(b.right,W)-Math.max(b.left,0))*Math.max(0,Math.min(b.bottom,H)-Math.max(b.top,0))/(b.width*b.height)),tapa:t}}),
+      bot:[...document.querySelectorAll('#mezclar,#pausa,#salir')].map(b=>{const k=b.getBoundingClientRect();return k.height>=44&&k.left>=0&&k.right<=W&&k.bottom<=H&&b.contains(document.elementFromPoint(k.left+k.width/2,k.top+k.height/2))})}}"""
+    # Anota, en cada arranque y mientras suena, si el video que suena es el que se ve
+    MIRA = """()=>{window.__mal=[];setInterval(()=>{if(!document.fullscreenElement)return;const s=__yt.j.filter(j=>j.s===1);for(const j of s){const b=document.querySelector('#plato'+(j.n+1)+' .video').getBoundingClientRect();if(b.left<-1||b.right>innerWidth+1||b.top<-1||b.bottom>innerHeight+1)__mal.push([Math.round(performance.now()),j.n,document.body.dataset.modo])}},40)}"""
+    ve = lambda r: [x['ve'] for x in r['v']]
+    for n, w, h, cel in [('celular chico', 360, 640, 1), ('celular acostado', 844, 390, 1), ('laptop', 1280, 620, 0), ('tele', 1920, 1080, 0)]:
+        c = C(w=w, h=h, cel=bool(cel), cfg={'dur': 16}, ajustes={'mezcla': 3}); ver(n + ': en la portada no sale el botón', not c.g.is_visible('#grande')); c.ritmo('Salsa'); c.js(MIRA); a = c.plato(1)['tema']; k = len(c.eventos())
+        c.g.click('#grande'); c.esperar(400); r = c.js(VE); ver(n + ': se ve grande el que suena', r['fs'] == 'cabina' and ve(r) == [100, 0] and r['v'][0]['w'] == r['W'] and r['v'][0]['h'] >= r['H'] - r['barra'] - 6, r)
+        ver(n + ': abrirla no toca la canción', c.modo() == 'sonando' and len(c.eventos()) == k and c.plato(1)['tema'] == a); ver(n + ': los botones caben', all(r['bot']), r['bot'])
+        ver(n + ': «Salir» se lee', c.js("getComputedStyle(document.querySelector('#salir')).color") == 'rgb(255, 255, 255)')
+        s = c.plato(2)['tema']; c.hasta('cambiando'); c.hasta('sonando'); c.esperar(300); r2 = c.js(VE); ver(n + ': al cambiar sola, se ve la nueva', ve(r2) == [0, 100] and c.plato(2) == {**c.plato(2), 'tema': s, 'rol': 'Suena'} and r2['fs'] == 'cabina', r2)
+        c.g.click('#mezclar'); c.hasta('mezclando'); c.esperar(300); r3 = c.js(VE); ver(n + ': en la mezcla a mano se ven los dos', ve(r3) == [100, 100], r3); c.hasta('sonando'); c.esperar(200); r4 = c.js(VE); ver(n + ': y al final queda la que entró', ve(r4) == [100, 0], r4)
+        ver(n + ': siempre 200 px o más y sin nada encima', all(x['w'] >= 200 and x['h'] >= 200 and x['tapa'] == 0 for q in (r, r2, r3, r4) for x in q['v']), [r3['v'], r4['v']])
+        ver(n + ': nunca suena un video que no se ve', c.js('__mal') == [], c.js('__mal')[:4]); t = c.plato(1)['tema']; c.g.click('#salir'); c.esperar(300); ver(n + ': al salir vuelve la cabina y sigue la canción', c.js('!document.fullscreenElement') and c.modo() == 'sonando' and c.plato(1)['tema'] == t and c.g.is_visible('#texto')); c.cerrar(ver)
+    c = C(cfg={'dur': 16, 'bloquear': 1}); c.ritmo('Salsa'); c.js(MIRA); c.g.click('#grande'); c.hasta('cambiando'); c.hasta('sonando'); c.esperar(200); ver('si el navegador bloquea un plato, se ve el que quedó sonando', ve(c.js(VE)) == [100, 0] and c.js('__mal') == [], c.js('__mal')[:4]); c.cerrar(ver)
+    c = C(cfg={'dur': 16}); c.ritmo('Salsa'); ver('el botón de YouTube, que agranda un solo video, ya no sale', c.js('__yt.j.every(j=>j.fs===0)')); c.js("document.querySelector('#plato1 .video').requestFullscreen()"); c.hasta('cambiando'); c.hasta('sonando'); ver('si aun así un video quedó agrandado solo, al cambiar vuelve la cabina', c.js('!document.fullscreenElement')); c.cerrar(ver)
+    c = C(sin_grande=True); c.ritmo('Salsa'); ver('en el iPhone queda el botón de YouTube', not c.g.is_visible('#grande') and c.js('__yt.j.every(j=>j.fs===1)')); c.cerrar(ver)
+
 def main():
     global CARPETA
     a = sys.argv[1:]; v = '-v' in a; partes = {int(x) for x in a if x.isdigit()}; arch = [Path(x) for x in a if x.endswith(('.html', '.htm'))]
     if not arch: arch = sorted(Path('.').glob('pon-otra-v*.html'), key=lambda f: int(re.search(r'v(\d+)', f.name)[1]))[-1:]
-    if not arch: sys.exit('Dime qué archivo probar: python3 pruebas.py pon-otra-v7.html')
+    if not arch: sys.exit('Dime qué archivo probar: python3 pruebas.py pon-otra-v8.html')
     CARPETA = arch[0].resolve().parent; html = arch[0].read_text('utf-8'); html, n = re.subn(r'\}\s*</script>\s*</body>', lambda _: GANCHO + '\n}\n</script>\n</body>', html); assert n == 1, 'No encontré el final del código para enganchar las pruebas'
     print('Probando', arch[0].name); bien, mal = 0, []
     with sync_playwright() as p:
         nav = abrir_navegador(p)
-        for i, f in enumerate((p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13), 1):
+        for i, f in enumerate((p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14), 1):
             if partes and i not in partes: continue
             print(f'{i}. {f.__doc__}', flush=True)
             def ver(nombre, ok, det=''):

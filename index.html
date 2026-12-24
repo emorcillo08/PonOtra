@@ -1,12 +1,14 @@
 <!DOCTYPE html>
 <html lang="es">
 <!--
-  PON OTRA BY MUNDI, versión 7 (24 dic 2026)
+  PON OTRA BY MUNDI, versión 8 (24 dic 2026)
   App de DJ con videos de YouTube. Todo está en este archivo: el aspecto (CSS), la pantalla (HTML)
   y el código (JavaScript, en 13 secciones numeradas). Solo van aparte los datos para instalarla
   (manifest.webmanifest) y sus íconos (carpeta icons), porque Android los pide como archivos.
 
   HISTORIAL
+  v8  24 dic 2026  Pantalla completa que sigue a la canción: el video grande siempre es el que suena.
+                   El botón está arriba y reemplaza al de YouTube, que agrandaba un solo plato.
   v7  24 dic 2026  «By Mundi» en todos los lugares donde sale el nombre: la cabina, la pestaña del
                    navegador, Ajustes y el nombre bajo el ícono del celular.
   v6  24 dic 2026  «By Mundi» en la portada, bajo el nombre. Al abrir la app instalada en Android, la
@@ -27,6 +29,7 @@
   - El uso en un celular. En iPhone la web no puede cambiar el volumen, así que la mezcla sale como corte.
   - La pantalla de entrada con «Pon Otra by Mundi», instalada en un Android real.
   - Instalarla en un iPhone, con el ícono nuevo.
+  - La pantalla completa en un celular Android. En iPhone queda el botón de YouTube, que no sigue el cambio.
   - Cómo se comporta cuando YouTube mete un anuncio.
 -->
 <head>
@@ -288,6 +291,36 @@ body[data-modo=portada] .generos{display:none}
   #ajustes h2,#ajustes>div>.nota{grid-column:1/-1}
 }
 @media (min-width:1080px) and (max-height:800px){.video{aspect-ratio:auto;height:max(200px,38vh)}}
+
+/* Pantalla completa: se agranda la cabina entera, no un solo video. Así el video grande siempre es el
+   que suena. El que espera queda al lado, fuera de la vista y en pausa; en la mezcla a mano se ven los dos. */
+.solo-grande{display:none}
+.cabina:fullscreen{--barra:56px;display:block;position:relative;width:100%;height:100%;max-width:none;margin:0;padding:0;overflow:clip;background:var(--rojo)}
+.cabina:fullscreen :is(.ficha,.efectos,.mezclador){display:none}
+.cabina:fullscreen .plato{position:absolute;inset:0 0 var(--barra);display:flex;flex-direction:column;background:#000}
+.cabina:fullscreen .video{flex:1;aspect-ratio:auto;height:auto}
+.cabina:fullscreen[data-ve="0"] #plato2{translate:100%}
+.cabina:fullscreen[data-ve="1"] #plato1{translate:-100%}
+.cabina:fullscreen[data-ve=los2] #plato1{right:50%}
+.cabina:fullscreen[data-ve=los2] #plato2{left:50%}
+@media (orientation:portrait){
+  .cabina:fullscreen[data-ve=los2] #plato1{right:0;bottom:calc(50% + var(--barra)/2)}
+  .cabina:fullscreen[data-ve=los2] #plato2{left:0;top:calc(50% - var(--barra)/2)}
+}
+.cabina:fullscreen .mesa{position:absolute;inset:auto 0 0;height:var(--barra);display:flex;gap:16px;padding:0 18px}
+.cabina:fullscreen .mesa :is(#mezclar,#pausa,#salir){flex:none;width:auto;min-height:44px;margin:0;padding:0 14px;font-size:16px;align-self:center}
+.cabina:fullscreen .solo-grande{display:inline-flex}
+.cabina:fullscreen #aviso{display:block;flex:1;margin:0;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:679px){
+  .cabina:fullscreen{--barra:96px}
+  .cabina:fullscreen .mesa{flex-wrap:wrap;align-content:center;gap:4px 12px;padding:0 14px}
+  .cabina:fullscreen #salir{color:#fff}
+  .cabina:fullscreen #aviso{flex:1 0 100%;order:-1;text-align:center}
+  .cabina:fullscreen .mesa :is(#mezclar,#pausa,#salir){flex:1 1 auto;padding:0 6px;font-size:15px}
+}
+#grande{display:flex;align-items:center;gap:8px;min-height:44px;font-weight:600;white-space:nowrap}
+body[data-modo=portada] #grande{display:none}
+@media (max-width:679px){#grande{min-width:44px;justify-content:center}#grande span{display:none}}
 @media (max-width:385px){header{gap:10px;padding-inline:12px}h1{font-size:24px}.volumen{gap:5px}.volumen input{width:66px}.volumen svg{width:19px}}
 </style>
 </head>
@@ -299,6 +332,7 @@ body[data-modo=portada] .generos{display:none}
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>
     <input type="range" id="volumen" min="0" max="100" value="100" aria-label="Volumen">
   </label>
+  <button id="grande" aria-label="Pantalla completa" title="Pantalla completa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg><span>Pantalla completa</span></button>
   <a class="ir" href="#ajustes">Ajustes</a>
 </header>
 
@@ -326,6 +360,8 @@ body[data-modo=portada] .generos{display:none}
     <div class="mesa">
       <button class="pintado fuerte" id="mezclar">Mezclar ahora</button>
       <button class="pintado" id="pausa">Pausar</button>
+      <button class="pintado solo-grande" id="salir">Salir</button>
+      <p class="solo-grande" id="aviso" aria-hidden="true"></p>
       <div class="mezclador">
         <span aria-hidden="true">1</span>
         <input type="range" id="fader" min="0" max="1000" value="0" aria-label="Mezclador: del plato 1 al plato 2">
@@ -420,7 +456,7 @@ body[data-modo=portada] .generos{display:none}
 <script>
 'use strict';
 {
-const VERSION = 7;        // súbelo en cada entrega, junto con el historial de arriba
+const VERSION = 8;        // súbelo en cada entrega, junto con el historial de arriba
 
 /* ==================================================================
    1. MÚSICA DE ARRANQUE
@@ -546,6 +582,7 @@ const guardarAjustes = () => memoria.guardar('ajustes', ajustes);
 const SIN_VOLUMEN = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const REGION = 'PA';
 const SALIDA = 9;        // segundos antes del final en que empieza el cambio
+const CABINA_GRANDE = !!document.fullscreenEnabled;   // el iPhone no deja: ahí queda el botón de YouTube
 const EN_FILA = 6;       // cuántos temas del ritmo se ven en la fila
 
 /* ==================================================================
@@ -558,6 +595,7 @@ let fila = [];           // lo que viene después del plato en espera
 let estilo = null;       // el ritmo que se está poniendo
 let recientes = memoria.leer('recientes', []);
 let fader = 0, oido = 0, cargandoEntrada = false, enMano = null;   // oido: por dónde va el volumen; fader: por dónde va el control
+let foco = 0;            // qué plato se ve en pantalla completa
 let agachado = 1, mezclaEnCurso = null, dictando = false, cuentaEstilos = 0;
 
 function ponerModo(m) { modo = m; document.body.dataset.modo = m; pintar(); }
@@ -786,7 +824,7 @@ class Plato {
         setTimeout(() => { if (!this.vive) mal(new Error('youtube')); }, 20000);
         this.yt = new YT.Player('video' + (this.n + 1), {
           width: '100%', height: '100%', videoId: primero,
-          playerVars: {playsinline: 1, rel: 0, origin: location.origin},
+          playerVars: {playsinline: 1, rel: 0, fs: CABINA_GRANDE ? 0 : 1, origin: location.origin},
           events: {
             onReady: () => { this.vive = true; ok(); },
             onStateChange: e => { this.estado = e.data; this.titular(); if (e.data === 1) this.sonoDesde ||= performance.now(); this.avisa?.(); alCambiarEstado(this, e.data); },
@@ -852,8 +890,15 @@ function moverFader(v) {
 }
 function agachar(a, ms) { const de = agachado; animar(ms, k => { agachado = de + (a - de) * k; aplicarVolumen(); }); }
 
+/* En pantalla completa: el que suena, o los dos mientras se mezcla a mano. */
+function pintarFoco() { $('.cabina').dataset.ve = modo === 'mezclando' ? 'los2' : modo === 'cambiando' ? foco : vivo; }
+
 /* YouTube pide que el video esté a la vista cuando arranca solo. */
 async function aLaVista(p) {
+  const g = document.fullscreenElement;
+  if (g && g !== $('.cabina') && !p.caja.contains(g)) await document.exitFullscreen().catch(() => {});      // el otro video estaba agrandado solo
+  foco = p.n; pintarFoco();
+  if (document.fullscreenElement === $('.cabina')) return espera(60);
   const v = p.caja.querySelector('.video').getBoundingClientRect(), z = $('#pista').getBoundingClientRect();
   if (Math.min(v.bottom, z.bottom) - Math.max(v.top, z.top) < v.height * .6) { p.caja.querySelector('.video').scrollIntoView({block: 'nearest', behavior: 'instant'}); await espera(60); }
 }
@@ -905,7 +950,7 @@ async function cambiar() {
   if (modo !== 'sonando') return;
   const sale = suena(), entra = sigue();
   if (!hayMas()) { if (sale.estado === 0) terminar(); return; }      // no hay nada más: que termine tranquila
-  ponerModo('cambiando');
+  foco = vivo; ponerModo('cambiando');
   if (!await preparar().catch(() => null)) return sale.estado === 0 ? terminar() : ponerModo('sonando');
   const b = fx.puente(ajustes.cambio, ritmoDe(entra.tema));
   if (sale.estado !== 0) { await animar(b.bajada, k => { sale.env = Math.cos(k * Math.PI / 2); aplicarVolumen(); }).fin; await sale.callar(); }
@@ -913,7 +958,7 @@ async function cambiar() {
   entra.env = 0; await aLaVista(entra);
   let r = await lograrQueSuene(entra);
   if (r === 'bloqueado') {                                  // el otro plato ya tenía permiso: sigue en ese
-    const tema = entra.tema; entra.tema = null; await sale.montar(tema); sale.env = 0; r = await lograrQueSuene(sale);
+    const tema = entra.tema; entra.tema = null; await sale.montar(tema); sale.env = 0; await aLaVista(sale); r = await lograrQueSuene(sale);
     if (r === 'suena') { await b.cerrar(); const x = fader; animar(400, k => moverFader(x + (sale.n - x) * k)); await animar(b.subida, k => { sale.env = k; aplicarVolumen(); }).fin; empezoASonar(); preparar(); return; }
   }
   if (r !== 'suena') { fx.compas = null; fx.olaViva?.(1); fx.olaViva = null; sale.env = entra.env = 1; return terminar(); }
@@ -1356,7 +1401,7 @@ if (Oido) {
 /* ==================================================================
    11. PANTALLA
    ================================================================== */
-function decir(s, mal) { const d = $('#dj'); d.textContent = s; d.classList.toggle('mal', !!mal); }
+function decir(s, mal) { const d = $('#dj'); d.textContent = s; d.classList.toggle('mal', !!mal); $('#aviso').textContent = s; }
 const ICONO = {arriba: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14M12 20V9M7 13l5-5 5 5"/></svg>', quitar: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>'};
 function boton(icono, nombre, f) { const b = document.createElement('button'); b.innerHTML = ICONO[icono]; b.ariaLabel = b.title = nombre; b.onclick = f; return b; }
 
@@ -1369,6 +1414,7 @@ function pintar() {
     p.caja.querySelector('.artista').textContent = p.tema?.a || '';
     if (!v) { const z = p.caja.querySelector('.tiempo'); z.textContent = ''; if (p.tema && (modo === 'sonando' || modo === 'pausado')) { const b = document.createElement('button'); b.textContent = 'Cambiar'; b.ariaLabel = 'Poner otra en vez de ' + p.tema.t; b.onclick = cambiarEspera; z.append(b); } }
   });
+  pintarFoco();
   const m = $('#mezclar'); m.textContent = modo === 'mezclando' ? 'Mezclando…' : modo === 'cambiando' ? 'Cambiando…' : 'Mezclar ahora'; m.disabled = modo !== 'sonando' || !hay;
   const z = $('#pausa'); z.textContent = modo === 'pausado' || modo === 'terminado' ? 'Seguir' : 'Pausar'; z.disabled = modo === 'arrancando' || modo === 'cambiando' || (modo === 'terminado' && !hay);
   $('#fader').disabled = !(modo === 'sonando' || modo === 'mezclando') || !hay;
@@ -1399,6 +1445,12 @@ for (const g of [...GENEROS, VARIADO]) {
 $('#pedido').onsubmit = e => { e.preventDefault(); const i = $('#texto'), v = i.value; i.value = ''; if (matchMedia('(pointer:coarse)').matches) i.blur(); pedir(v); };
 $('#mezclar').onclick = () => mezclar();
 $('#pausa').onclick = pausar;
+$('#grande').hidden = !CABINA_GRANDE;
+$('#grande').onclick = async () => {
+  try { await $('.cabina').requestFullscreen({navigationUI: 'hide'}); } catch { return decir('El navegador no dejó abrir la pantalla completa. Tócala otra vez.', true); }
+  screen.orientation?.lock?.('landscape').catch(() => {});      // en el celular, acostada; la computadora no lo usa
+};
+$('#salir').onclick = () => document.exitFullscreen().catch(() => {});
 for (const b of document.querySelectorAll('[data-efecto]')) b.onclick = () => {
   fx.iniciar(); if (!fx.ctx) return; const d = fx[b.dataset.efecto](fx.ctx.currentTime + .02);
   if (modo === 'sonando' || modo === 'mezclando') { agachar(.55, 90); setTimeout(() => agachar(1, 350), d * 1000); }
