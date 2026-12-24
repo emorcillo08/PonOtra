@@ -3,9 +3,9 @@
 PRUEBAS DE PON OTRA BY MUNDI, con un YouTube simulado.
 
 Uso (guarda este archivo como pruebas.py):
-    python3 pruebas.py pon-otra-v9.html          muestra solo lo que falla y el total
-    python3 pruebas.py pon-otra-v9.html -v       muestra todo
-    python3 pruebas.py pon-otra-v9.html 3 7      corre solo esas partes
+    python3 pruebas.py pon-otra-v10.html          muestra solo lo que falla y el total
+    python3 pruebas.py pon-otra-v10.html -v       muestra todo
+    python3 pruebas.py pon-otra-v10.html 3 7      corre solo esas partes
 
 Junto al HTML deben estar manifest.webmanifest, la carpeta icons y netlify.toml.
 Necesita Python con playwright y un Chrome o Chromium. No usa internet.
@@ -19,9 +19,9 @@ from playwright.sync_api import sync_playwright
 # ---------------------------------------------------------------- YouTube simulado
 YT = r"""
 (() => {
-  const cfg = window.__cfg = Object.assign({latencia: 400, malos: [], dur: 200, bloquear: -1, mudo: -1}, window.__cfg || {});
-  const R = window.__yt = {j: [], ev: [], vol: [], visto: []}, ahora = () => Math.round(performance.now());
-  let mudos = 0;
+  const cfg = window.__cfg = Object.assign({latencia: 400, malos: [], dur: 200, bloquear: -1, mudo: -1, sinRed: false, tardos: [], codigo: 150}, window.__cfg || {});
+  const R = window.__yt = {j: [], ev: [], vol: [], visto: [], pedidos: []}, ahora = () => Math.round(performance.now());
+  let mudos = 0, salto = 0; const real = performance.now.bind(performance); performance.now = () => real() + salto;      // salto: adelanta el reloj para no esperar de verdad los 12 s
   class Player {
     constructor(id, o) {
       const el = document.getElementById(id), d = document.createElement('div');
@@ -36,11 +36,14 @@ YT = r"""
       const b = this.d.getBoundingClientRect(), z = document.querySelector('#pista').getBoundingClientRect();
       R.visto.push(Math.round(100 * Math.max(0, Math.min(b.bottom, z.bottom) - Math.max(b.top, z.top)) / b.height));
       if (cfg.mudo === this.n && !mudos++) return;                                  // video que nunca responde
-      if (cfg.malos.includes(this.vid)) { this.k = setTimeout(() => this.e.onError?.({data: 150}), 200); return; }
-      if (cfg.bloquear === this.n) { this.k = setTimeout(() => this.e.onAutoplayBlocked?.({}), 120); return; }
+      R.pedidos.push(this.vid);
+      if (cfg.sinRed || cfg.tardos.includes(this.vid)) { this.k = setTimeout(() => { salto += 12500; if (cfg.despierta) this.k = setTimeout(() => this.pon(1), cfg.despierta); }, 150); return; }      // no carga; con despierta, revive después de que la app se cansó
+      if (cfg.todosMalos || cfg.malos.includes(this.vid)) { this.k = setTimeout(() => this.e.onError?.({data: cfg.codigo}), 200); return; }
+      if (cfg.bloquear === this.n || cfg.bloquear === 'todos') { this.k = setTimeout(() => this.e.onAutoplayBlocked?.({}), 120); return; }
       this.pon(3); this.k = setTimeout(() => this.pon(1), cfg.latencia);
     }
     pauseVideo() { clearTimeout(this.k); if (this.s === 1) this.base = this.getCurrentTime(); if (this.s === 1 || this.s === 3) this.k = setTimeout(() => this.pon(2), 30); }
+    stopVideo() { clearTimeout(this.k); this.base = 0; this.pon(5); }
     cueVideoById(x) { clearTimeout(this.k); this.vid = x.videoId || x; this.base = 0; this.oyo = false; this.s = -1; this.k = setTimeout(() => this.pon(5), 100); }
     getCurrentTime() { return this.s === 1 ? this.base + (performance.now() - this.t0) / 1000 : this.base; }
     getDuration() { return this.oyo ? cfg.dur : 0; }
@@ -329,16 +332,51 @@ def p15(C, ver):
     w = consola(c); c.js('document.exitFullscreen()'); c.esperar(500); ver('con Esc en el monitor también', w.is_closed() and c.g.is_visible('#texto')); c.js('window.__niega=1'); c.g.click('#grande'); c.esperar(500); ver('sin permiso: pantalla completa aquí, y lo explica', c.js('__a') == 'aqui' and len(c.c.pages) == 1 and 'permiso' in c.js("document.querySelector('#aviso').textContent") and c.g.is_visible('#salir')); c.cerrar(ver)
     c = abrir(); c.js("window.open=()=>null"); c.g.click('#grande'); c.esperar(500); ver('si se bloquea la ventana, quedan los botones y avisa', c.g.is_visible('#salir') and 'emergentes' in c.js("document.querySelector('#aviso').textContent")); c.cerrar(ver)
 
+def p16(C, ver):
+    "Siete seguidas que no arrancan"
+    AVISO = 'No pude poner los videos, revisa la conexión.'
+    todas = lambda c: [x for x in [c.plato(1)['tema'], c.plato(2)['tema']] + c.fila() if x and x != 'Aquí espera la próxima']
+    red = lambda c, **k: c.js('x=>Object.assign(__cfg,x)', k)
+    empieza = lambda c, n: (c.g.click(f'#pared button:has-text("{n}")'), c.hasta('terminado'), c.esperar(200))
+    intentadas = lambda c: c.js('__yt.pedidos.map(i=>__p.ARRANQUE.find(t=>t.id===i).t)')
+    # Al arrancar, sin conexión
+    c = C(cfg={'sinRed': True, 'despierta': 500}); empieza(c, 'Salsa'); q = intentadas(c); f = c.fila()
+    ver('sin conexión al arrancar: avisa y no dice que se acabó la fila', c.dice() == AVISO, c.dice()); ver('prueba siete, sin repetir', len(q) == len(set(q)) == 7, q); ver('las siete vuelven a la fila, en su orden', f[:7] == q, [q, f]); ver('y ninguna queda descartada', len(c.js('__p.estilo().todos')) == c.js("__p.ARRANQUE.filter(t=>t.g.includes('salsa')).length"))
+    c.esperar(900); ver('la última no arranca sola más tarde', not [e for e in c.eventos() if e[2] == 1] and c.modo() == 'terminado')
+    red(c, sinRed=False); c.g.click('#pausa'); c.hasta('sonando'); c.esperar(500); ver('al volver la conexión, Seguir retoma desde la primera', todas(c)[:7] == q and len(set(todas(c))) == len(todas(c)), [q, todas(c)]); c.cerrar(ver)
+    # Siete que YouTube no deja: la octava no se pierde
+    c = C(cfg={'todosMalos': True}); empieza(c, 'Reguetón'); q = intentadas(c); f = c.fila(); n = c.js("__p.ARRANQUE.filter(t=>t.g.includes('regueton')).length")
+    ver('siete sin permiso y quedan canciones: avisa', c.dice() == AVISO, c.dice()); ver('las siete se descartan y las demás siguen en la fila', len(q) == 7 and len(f) == n - 7 > 0 and not set(q) & set(f), [q, f]); red(c, todosMalos=False); c.g.click('#pausa'); c.hasta('sonando'); c.esperar(400); ver('Seguir pone la que no se había probado', c.plato(1)['tema'] == f[0], [f, c.plato(1)]); c.cerrar(ver)
+    # Al cambiar sola, con pedidas en la fila
+    c = C(cfg={'dur': 16}); c.ritmo('Salsa'); c.pedir('Despacito'); c.pedir('Bailando'); antes = todas(c)[1:]; k = len(c.js('__yt.pedidos')); red(c, sinRed=True); c.hasta('cambiando'); c.hasta('terminado'); c.esperar(200)
+    ver('sin conexión al cambiar sola: avisa', c.dice() == AVISO, c.dice()); ver('no se pierde ni se desordena ninguna, ni las pedidas', c.fila()[:len(antes)] == antes and antes[:2] == ['Despacito', 'Bailando'], [antes, c.fila()]); red(c, sinRed=False); c.g.click('#pausa'); c.hasta('sonando'); c.esperar(400); ver('y Seguir pone la pedida', c.plato(1)['tema'] == 'Despacito' and c.plato(2)['tema'] == 'Bailando', todas(c)); ver('sin encimar', encimados(tramos(c.eventos())) == 0); c.cerrar(ver)
+    # Una sola lenta: se deja para después
+    c = C(cfg={'dur': 16}); c.ritmo('Salsa'); c.pedir('Despacito'); red(c, tardos=['kJQP7kiw5Fk']); c.hasta('cambiando'); c.hasta('sonando'); c.esperar(300); ver('una sola lenta: suena otra y la lenta queda en la fila, una vez', c.plato(2)['rol'] == 'Suena' and c.plato(2)['tema'] != 'Despacito' and todas(c).count('Despacito') == 1, todas(c)); c.cerrar(ver)
+    # Un tropiezo del reproductor (error 5) no es falta de permiso
+    c = C(cfg={'todosMalos': True, 'codigo': 5}); empieza(c, 'Salsa'); ver('un tropiezo del reproductor no descarta canciones', c.fila()[:7] == intentadas(c) and c.dice() == AVISO, [c.dice(), c.fila()]); c.cerrar(ver)
+    # La fila sí se acabó
+    c = C(cfg={'todosMalos': True}); c.pedir('https://youtu.be/abcdefghijk', 100); c.hasta('terminado'); c.esperar(200); ver('si de verdad no queda ninguna, dice que se acabó la fila', 'Se acabó la fila' in c.dice() and not c.fila(), c.dice()); c.cerrar(ver)
+    # Una sola canción y sin conexión: no se pierde
+    c = C(cfg={'sinRed': True}); c.pedir('https://youtu.be/abcdefghijk', 100); c.hasta('terminado'); c.esperar(200); ver('una sola canción lenta: se intenta una vez, avisa y queda en la fila', c.dice() == AVISO and len(c.fila()) == 1 and len(c.js('__yt.pedidos')) == 1, [c.dice(), c.fila()]); c.cerrar(ver)
+    # Mezcla a mano
+    for como in ('botón', 'mezclador'):
+        c = C(); c.ritmo('Salsa'); a = todas(c); red(c, sinRed=True, despierta=500)
+        if como == 'botón': c.g.click('#mezclar')
+        else: c.g.locator('#fader').evaluate("e=>{e.value=500;e.dispatchEvent(new Event('input'))}")
+        c.hasta('mezclando'); c.hasta('sonando'); c.esperar(900); ver(f'mezclar con el {como} sin conexión: sigue la que suena, avisa y no se pierde ninguna', c.modo() == 'sonando' and c.js('__yt.j[0].s') == 1 and c.js('__yt.j[1].s') != 1 and c.dice() == AVISO and todas(c)[:len(a)] == a, [c.modo(), c.dice(), a, todas(c)]); c.cerrar(ver)
+    # Los dos platos bloqueados
+    c = C(cfg={'dur': 16}); c.ritmo('Salsa'); s = c.plato(2)['tema']; red(c, bloquear='todos'); c.hasta('cambiando'); c.hasta('pausado'); c.esperar(200); ver('si el navegador bloquea los dos platos, pide darle play y no pierde la canción', 'Dale play' in c.dice() and c.plato(1)['tema'] == s, [c.dice(), todas(c)]); c.cerrar(ver)
+
 def main():
     global CARPETA
     a = sys.argv[1:]; v = '-v' in a; partes = {int(x) for x in a if x.isdigit()}; arch = [Path(x) for x in a if x.endswith(('.html', '.htm'))]
     if not arch: arch = sorted(Path('.').glob('pon-otra-v*.html'), key=lambda f: int(re.search(r'v(\d+)', f.name)[1]))[-1:]
-    if not arch: sys.exit('Dime qué archivo probar: python3 pruebas.py pon-otra-v9.html')
+    if not arch: sys.exit('Dime qué archivo probar: python3 pruebas.py pon-otra-v10.html')
     CARPETA = arch[0].resolve().parent; html = arch[0].read_text('utf-8'); html, n = re.subn(r'\}\s*</script>\s*</body>', lambda _: GANCHO + '\n}\n</script>\n</body>', html); assert n == 1, 'No encontré el final del código para enganchar las pruebas'
     print('Probando', arch[0].name); bien, mal = 0, []
     with sync_playwright() as p:
         nav = abrir_navegador(p)
-        for i, f in enumerate((p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15), 1):
+        for i, f in enumerate((p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16), 1):
             if partes and i not in partes: continue
             print(f'{i}. {f.__doc__}', flush=True)
             def ver(nombre, ok, det=''):

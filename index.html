@@ -1,12 +1,14 @@
 <!DOCTYPE html>
 <html lang="es">
 <!--
-  PON OTRA BY MUNDI, versión 9 (24 dic 2026)
+  PON OTRA BY MUNDI, versión 10 (24 dic 2026)
   App de DJ con videos de YouTube. Todo está en este archivo: el aspecto (CSS), la pantalla (HTML)
   y el código (JavaScript, en 13 secciones numeradas). Solo van aparte los datos para instalarla
   (manifest.webmanifest) y sus íconos (carpeta icons), porque Android los pide como archivos.
 
   HISTORIAL
+  v10 24 dic 2026  Si siete videos seguidos no arrancan y quedan canciones, avisa que revises la conexión en
+                   vez de decir que se acabó la fila. Las que solo tardaron ya no se pierden.
   v9  24 dic 2026  Con dos monitores, Pantalla completa manda los videos al otro y deja una consola en la
                    laptop. En grande, los videos entran y salen con desvanecimiento, al ritmo del volumen.
   v8  24 dic 2026  Pantalla completa que sigue a la canción: el video grande siempre es el que suena.
@@ -27,6 +29,7 @@
                    con clave propia y 78 canciones de arranque.
 
   PENDIENTE DE PROBAR
+  - Quedarse sin internet con YouTube real: que salga el aviso y que Seguir retome la fila.
   - La búsqueda con una clave real de Google.
   - El uso en un celular. En iPhone la web no puede cambiar el volumen, así que la mezcla sale como corte.
   - La pantalla de entrada con «Pon Otra by Mundi», instalada en un Android real.
@@ -473,7 +476,7 @@ body[data-modo=portada] #grande{display:none}
 <script>
 'use strict';
 {
-const VERSION = 9;        // súbelo en cada entrega, junto con el historial de arriba
+const VERSION = 10;       // súbelo en cada entrega, junto con el historial de arriba
 
 /* ==================================================================
    1. MÚSICA DE ARRANQUE
@@ -933,39 +936,66 @@ async function aLaVista(p) {
 /* ==================================================================
    7. LA CABINA
    ================================================================== */
-const hayMas = () => !!sigue().tema || fila.length > 0 || !!estilo?.buscando || !!estilo?.todos.some(t => !enUso(t.id) && !descartados.has(t.id));
+const quedan = () => !!sigue().tema || fila.length > 0 || !!estilo?.todos.some(t => !enUso(t.id) && !descartados.has(t.id));
+const hayMas = () => quedan() || !!estilo?.buscando;
 async function preparar() {              // que siempre haya uno listo en el otro plato
   const p = sigue();
-  if (p.tema && p.fallo !== 'error') { await p.creando; return p; }
+  if (p.tema && !nuncaSuena(p)) { await p.creando; return p; }
   const tema = tomar(); if (!tema) { p.tema = null; pintar(); return null; }
   await p.montar(tema); return p;
 }
-/* Hace sonar un plato; si el video no se deja, prueba con el siguiente. */
+/* Los errores con que YouTube dice que un video no se puede poner aquí: mal enlace, borrado o sin permiso.
+   Lo demás (tardar, o un tropiezo del reproductor) puede ser la conexión, y la canción no se descarta. */
+const nuncaSuena = p => p.fallo === 'error' && [2, 100, 101, 150].includes(p.codigo);
+/* Hace sonar un plato; si el video no se deja, prueba con el siguiente, hasta siete.
+   La que tardó pasa al final de la fila. Si ninguna arranca, todas vuelven a su lugar y el plato queda vacío. */
 async function lograrQueSuene(p) {
-  for (let i = 0; i < 7; i++) {
+  const tardaron = [];
+  for (let i = 1; ; i++) {
     const r = await p.tocar();
     if (r === 'suena' || r === 'bloqueado') return r;
     if (p.codigo === 153) { decir('YouTube no reconoce esta página. Abre la app desde su dirección web.', true); return 'nada'; }
-    decir(r === 'tarde' ? `«${p.tema.t}» tarda mucho en cargar. Salto a la siguiente.` : `«${p.tema.t}» no se deja poner fuera de YouTube. Salto a la siguiente.`);
-    descartar(p.tema.id);
-    const otro = tomar(); if (!otro) return 'nada';
+    const t = p.tema;
+    if (nuncaSuena(p)) { decir(`«${t.t}» no se deja poner fuera de YouTube. Salto a la siguiente.`); descartar(t.id); }
+    else {
+      decir(r === 'tarde' ? `«${t.t}» tarda mucho en cargar. La dejo para después.` : `«${t.t}» no arrancó. La dejo para después.`);
+      tardaron.push(t.id);
+      if ((t.pedido || t.e === estilo?.id) && !fila.some(x => x.id === t.id)) fila.push(t);
+    }
+    p.tema = null;
+    const otro = i < 7 ? tomar(tardaron) : null;
+    if (!otro) break;
     await p.montar(otro);
   }
+  p.yt.stopVideo();                      // que la última no arranque sola más tarde
+  const vuelven = t => tardaron.includes(t.id);
+  fila = [...fila.filter(vuelven), ...fila.filter(t => !vuelven(t))];
   return 'nada';
+}
+const avisarConexion = () => decir('No pude poner los videos, revisa la conexión.', true);
+/* Se quiso mezclar a mano y ninguna arrancó: sigue la que suena. */
+function mezclaFallida(entra) {
+  if (entra.tema) return;
+  if (entra === suena()) return terminar();
+  preparar().catch(() => {});
+  if (quedan()) avisarConexion();
 }
 
 async function arrancar() {
   ponerModo('arrancando'); fx.iniciar(); pantallaEncendida(); $('#pista').scrollTop = 0;
-  const p = suena(), tema = tomar(); if (!tema) return terminar();
+  const p = suena(); let tema = tomar();
+  if (!tema && sigue().tema) { tema = sigue().tema; sigue().tema = null; }      // solo quedaba la del otro plato
+  if (!tema) return terminar();
   p.env = 1; moverFader(vivo);
   try { await p.montar(tema); } catch { ponerModo('terminado'); return decir('No pude cargar YouTube. Abre la app desde su dirección web, revisa la conexión y vuelve a tocar.', true); }
   await aLaVista(p);
   const r = await lograrQueSuene(p);
   if (r === 'nada') return terminar();
-  if (r === 'bloqueado') { ponerModo('pausado'); decir('El navegador no dejó arrancar el video. Dale play en el plato ' + (vivo + 1) + '.', true); }
+  if (r === 'bloqueado') esperarPlay();
   else empezoASonar();
   preparar();
 }
+function esperarPlay() { ponerModo('pausado'); decir('El navegador no dejó arrancar el video. Dale play en el plato ' + (vivo + 1) + '.', true); }
 function empezoASonar() {
   const t = suena().tema; recientes = [t.id, ...recientes.filter(x => x !== t.id)].slice(0, 60); memoria.guardar('recientes', recientes);
   ponerModo('sonando');
@@ -988,7 +1018,10 @@ async function cambiar() {
     const tema = entra.tema; entra.tema = null; await sale.montar(tema); sale.env = 0; await aLaVista(sale); r = await lograrQueSuene(sale);
     if (r === 'suena') { await b.cerrar(); const x = fader; animar(400, k => moverFader(x + (sale.n - x) * k)); await animar(b.subida, k => { sale.env = k; aplicarVolumen(); }).fin; empezoASonar(); preparar(); return; }
   }
-  if (r !== 'suena') { fx.compas = null; fx.olaViva?.(1); fx.olaViva = null; sale.env = entra.env = 1; return terminar(); }
+  if (r !== 'suena') {
+    fx.compas = null; fx.olaViva?.(1); fx.olaViva = null; sale.env = entra.env = 1;
+    return r === 'bloqueado' ? esperarPlay() : terminar();
+  }
   await b.cerrar();
   const base = entra.env; await animar(base < 1 ? b.subida : 60, k => { entra.env = base + (1 - base) * k; aplicarVolumen(); }).fin;
   relevar(entra, sale);
@@ -1004,7 +1037,7 @@ async function mezclar(yaSuena) {
     if (!await preparar().catch(() => null)) { ponerModo('sonando'); return; }
     entra.env = 1; await aLaVista(entra);
     const r = await lograrQueSuene(entra);
-    if (r !== 'suena') { ponerModo('sonando'); if (r === 'bloqueado') decir('Dale play en el plato ' + (entra.n + 1) + ' y la mezclo.', true); return; }
+    if (r !== 'suena') { ponerModo('sonando'); if (r === 'nada') mezclaFallida(entra); else if (r === 'bloqueado') decir('Dale play en el plato ' + (entra.n + 1) + ' y la mezclo.', true); return; }
   }
   if (modo !== 'mezclando') return;
   decir(`Mezclando con «${entra.tema.t}».`);
@@ -1027,7 +1060,10 @@ function relevar(entra, sale) {
   decir(`Suena «${entra.tema.t}», de ${entra.tema.a}.`);
   preparar().catch(() => {});
 }
-function terminar() { ponerModo('terminado'); if (platos.every(p => p.codigo !== 153)) decir('Se acabó la fila. ¿Qué ponemos?'); }
+function terminar() {
+  ponerModo('terminado'); if (platos.some(p => p.codigo === 153)) return;
+  if (quedan()) avisarConexion(); else decir('Se acabó la fila. ¿Qué ponemos?');
+}
 
 async function pausar() {
   if (modo === 'mezclando') { mezclaEnCurso?.parar(); mezclaEnCurso = null; moverFader(Math.round(fader)); cerrarMezcla(); }
@@ -1048,7 +1084,10 @@ function alCambiarEstado(p, e) {
 }
 function alFallar(p) {
   if (p === suena() && modo === 'sonando') cambiar();
-  else if (p !== suena() && (modo === 'sonando' || modo === 'pausado') && p.tema && !p.avisa && p.codigo !== 153) { descartar(p.tema.id); p.tema = null; preparar().catch(() => {}); }
+  else if (p !== suena() && (modo === 'sonando' || modo === 'pausado') && p.tema && !p.avisa && p.codigo !== 153) {
+    if (!nuncaSuena(p)) { p.fallo = null; return; }      // se prueba otra vez cuando le toque
+    descartar(p.tema.id); p.tema = null; preparar().catch(() => {});
+  }
 }
 
 /* Cuatro veces por segundo: tiempos en pantalla y el momento de cambiar. */
@@ -1097,7 +1136,7 @@ async function masDelEstilo(e) {
   catch { e.mas = null; }
   e.buscando = false; if (e === estilo) { rellenar(); pintar(); if ((modo === 'sonando' || modo === 'pausado') && !sigue().tema) preparar().catch(() => {}); }
 }
-function tomar() { rellenar(); const t = fila.shift(); enMano = t?.id; rellenar(); return t || null; }
+function tomar(menos = []) { rellenar(); const i = fila.findIndex(t => !menos.includes(t.id)), t = i < 0 ? null : fila.splice(i, 1)[0]; enMano = t?.id; rellenar(); return t || null; }
 
 function ponerEstilo({nombre, clave, ritmo, temas, mas}) {
   estilo = {id: ++cuentaEstilos, nombre, clave, ritmo, todos: [...temas], reserva: ordenar(temas), mas};
@@ -1536,7 +1575,8 @@ $('#fader').oninput = async e => {
   const volver = () => { cargandoEntrada = false; moverFader(vivo); if (modo === 'mezclando') ponerModo('sonando'); };
   const p = await preparar().catch(() => null); if (!p) return volver();
   p.env = 1; await aLaVista(p);
-  if (await lograrQueSuene(p) !== 'suena' || modo !== 'mezclando') return volver();
+  const r = await lograrQueSuene(p);
+  if (r !== 'suena' || modo !== 'mezclando') { volver(); if (r === 'nada') mezclaFallida(p); return; }
   const de = oido; await animar(500, k => { oido = de + (fader - de) * k; aplicarVolumen(); }).fin;
   cargandoEntrada = false; oido = fader; if (suelto) soltar();
 };
