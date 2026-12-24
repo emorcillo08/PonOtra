@@ -3,9 +3,9 @@
 PRUEBAS DE PON OTRA, con un YouTube simulado.
 
 Uso (guarda este archivo como pruebas.py):
-    python3 pruebas.py pon-otra-v2.html          muestra solo lo que falla y el total
-    python3 pruebas.py pon-otra-v2.html -v       muestra todo
-    python3 pruebas.py pon-otra-v2.html 3 7      corre solo esas partes
+    python3 pruebas.py pon-otra-v3.html          muestra solo lo que falla y el total
+    python3 pruebas.py pon-otra-v3.html -v       muestra todo
+    python3 pruebas.py pon-otra-v3.html 3 7      corre solo esas partes
 
 Necesita Python con playwright y un Chrome o Chromium. No usa internet.
 OJO: aquí YouTube y su buscador son imitaciones. Pasar estas pruebas no demuestra
@@ -201,15 +201,26 @@ def p9(C, ver):
             else: ini = ini or t; peor = max(peor, t - ini)
         ver(f'cambio «{m}» sin silencios', peor < 400, f'{peor:.0f} ms'); c.cerrar(ver)
 
+def p10(C, ver):
+    "Look Rótulo e ícono"
+    for n, w, h, cel in [('celular chico', 360, 640, 1), ('celular', 390, 844, 1), ('tableta', 800, 1180, 1), ('laptop', 1280, 720, 0), ('tele', 1920, 1080, 0)]:
+        c = C(w=w, h=h, cel=bool(cel)); r = c.js("""()=>{const z=document.querySelector('#pista').getBoundingClientRect(),q=document.querySelector('.cartel').getBoundingClientRect();return [...document.querySelectorAll('#pared button')].map(b=>{const k=b.getBoundingClientRect(),e=document.elementFromPoint(k.left+k.width/2,k.top+k.height/2);return [b.textContent,k.height,k.top>=q.bottom-1&&k.bottom<=z.bottom+1,e===b]})}""")
+        ver(n + ': los 11 ritmos se ven sin bajar y se pueden tocar', len(r) == 11 and all(a >= 44 and v and t for _, a, v, t in r), r); c.cerrar(ver)
+    c = C(w=360, h=640, cel=True); c.ritmo('Salsa'); r = c.js("""()=>{const L=s=>{const m=s.match(/[\\d.]+/g).slice(0,3).map(x=>{x/=255;return x<=.03928?x/12.92:((x+.055)/1.055)**2.4});return .2126*m[0]+.7152*m[1]+.0722*m[2]};return ['#mezclar','#pausa'].map(q=>{const e=document.querySelector(q),a=L(getComputedStyle(e).color),b=L(getComputedStyle(e,'::before').backgroundColor);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)})}"""); ver('los botones de la mesa amarilla se leen bien', min(r) > 4.5, r)
+    c.js("document.querySelector('.mesa').scrollIntoView({behavior:'instant',block:'center'})"); c.g.click('#mezclar'); c.hasta('mezclando'); ver('y mezclan', True); c.cerrar(ver)
+    c = C(); c.esperar(500); m = c.js("""async()=>{const m=await (await fetch(document.querySelector('link[rel=manifest]').href)).json(),r=[];for(const i of m.icons){const im=new Image();im.src=i.src;await im.decode();const c=document.createElement('canvas');c.width=c.height=im.width;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(im,0,0);const d=x.getImageData(0,0,c.width,c.height).data;let lejos=0,am=0;const n=c.width;for(let y=0;y<n*.6;y++)for(let q=0;q<n;q++){const p=(y*n+q)*4;if(d[p]>240&&d[p+1]>190&&d[p+2]<40){am++;lejos=Math.max(lejos,Math.hypot(q-n/2,y-n/2)/n)}}r.push([im.width+'x'+im.height===i.sizes,i.purpose,am/n/n,lejos,d[3]])}return {n:m.name,d:m.display,r,apple:document.querySelector('link[rel=apple-touch-icon]').href.startsWith('data:image/png')}}""")
+    ver('se puede instalar, con ícono de 192 y 512', m['n'] == 'Pon Otra' and m['d'] == 'standalone' and m['apple'] and len(m['r']) == 4 and all(x[0] and x[4] == 255 and x[2] > .05 for x in m['r']), m)
+    ver('en Android el recorte en círculo no corta la palabra', all(x[3] <= .4 for x in m['r'] if x[1] == 'maskable'), m); c.cerrar(ver)
+
 def main():
     a = sys.argv[1:]; v = '-v' in a; partes = {int(x) for x in a if x.isdigit()}; arch = [Path(x) for x in a if x.endswith(('.html', '.htm'))]
     if not arch: arch = sorted(Path('.').glob('pon-otra-v*.html'), key=lambda f: int(re.search(r'v(\d+)', f.name)[1]))[-1:]
-    if not arch: sys.exit('Dime qué archivo probar: python3 pruebas.py pon-otra-v2.html')
+    if not arch: sys.exit('Dime qué archivo probar: python3 pruebas.py pon-otra-v3.html')
     html = arch[0].read_text('utf-8'); html, n = re.subn(r'\}\s*</script>\s*</body>', lambda _: GANCHO + '\n}\n</script>\n</body>', html); assert n == 1, 'No encontré el final del código para enganchar las pruebas'
     print('Probando', arch[0].name); bien, mal = 0, []
     with sync_playwright() as p:
         nav = abrir_navegador(p)
-        for i, f in enumerate((p1, p2, p3, p4, p5, p6, p7, p8, p9), 1):
+        for i, f in enumerate((p1, p2, p3, p4, p5, p6, p7, p8, p9, p10), 1):
             if partes and i not in partes: continue
             print(f'{i}. {f.__doc__}', flush=True)
             def ver(nombre, ok, det=''):
