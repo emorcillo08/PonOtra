@@ -1,12 +1,14 @@
 <!DOCTYPE html>
 <html lang="es">
 <!--
-  PON OTRA BY MUNDI, versión 8 (24 dic 2026)
+  PON OTRA BY MUNDI, versión 9 (24 dic 2026)
   App de DJ con videos de YouTube. Todo está en este archivo: el aspecto (CSS), la pantalla (HTML)
   y el código (JavaScript, en 13 secciones numeradas). Solo van aparte los datos para instalarla
   (manifest.webmanifest) y sus íconos (carpeta icons), porque Android los pide como archivos.
 
   HISTORIAL
+  v9  24 dic 2026  Con dos monitores, Pantalla completa manda los videos al otro y deja una consola en la
+                   laptop. En grande, los videos entran y salen con desvanecimiento, al ritmo del volumen.
   v8  24 dic 2026  Pantalla completa que sigue a la canción: el video grande siempre es el que suena.
                    El botón está arriba y reemplaza al de YouTube, que agrandaba un solo plato.
   v7  24 dic 2026  «By Mundi» en todos los lugares donde sale el nombre: la cabina, la pestaña del
@@ -29,6 +31,7 @@
   - El uso en un celular. En iPhone la web no puede cambiar el volumen, así que la mezcla sale como corte.
   - La pantalla de entrada con «Pon Otra by Mundi», instalada en un Android real.
   - Instalarla en un iPhone, con el ícono nuevo.
+  - Los dos monitores en una computadora real, y pedir por voz desde la consola.
   - La pantalla completa en un celular Android. En iPhone queda el botón de YouTube, que no sigue el cambio.
   - Cómo se comporta cuando YouTube mete un anuncio.
 -->
@@ -299,10 +302,13 @@ body[data-modo=portada] .generos{display:none}
 .cabina:fullscreen :is(.ficha,.efectos,.mezclador){display:none}
 .cabina:fullscreen .plato{position:absolute;inset:0 0 var(--barra);display:flex;flex-direction:column;background:#000}
 .cabina:fullscreen .video{flex:1;aspect-ratio:auto;height:auto}
-.cabina:fullscreen[data-ve="0"] #plato2{translate:100%}
-.cabina:fullscreen[data-ve="1"] #plato1{translate:-100%}
+.cabina:fullscreen[data-ve="0"] #plato2{left:100%;right:-100%}
+.cabina:fullscreen[data-ve="1"] #plato1{left:-100%;right:100%}
 .cabina:fullscreen[data-ve=los2] #plato1{right:50%}
 .cabina:fullscreen[data-ve=los2] #plato2{left:50%}
+/* Entradas y salidas: --o sigue al volumen de cada plato. Se apaga el video mismo; nunca se le pone algo encima. */
+.cabina:fullscreen .video{opacity:var(--o,1);scale:calc(.9 + .1*var(--o,1))}
+@media (orientation:landscape){body:is([data-modo=mezclando],[data-modo=sonando]) .cabina:fullscreen .plato{transition:left .7s ease,right .7s ease}}
 @media (orientation:portrait){
   .cabina:fullscreen[data-ve=los2] #plato1{right:0;bottom:calc(50% + var(--barra)/2)}
   .cabina:fullscreen[data-ve=los2] #plato2{left:0;top:calc(50% - var(--barra)/2)}
@@ -318,6 +324,17 @@ body[data-modo=portada] .generos{display:none}
   .cabina:fullscreen #aviso{flex:1 0 100%;order:-1;text-align:center}
   .cabina:fullscreen .mesa :is(#mezclar,#pausa,#salir){flex:1 1 auto;padding:0 6px;font-size:15px}
 }
+/* Con dos monitores: allá solo los videos, y en la laptop esta consola, que es otra ventana. */
+.cabina[data-sola]:fullscreen{--barra:0px}
+.consola #grande,.consola #aviso{display:none}
+body.consola:not([data-modo=portada])::before{background:linear-gradient(90deg,var(--a) 0 calc(50% - 7px),var(--amarillo) 0 calc(50% + 4px),var(--papel) 0 calc(50% + 7px),var(--b) 0)}
+.consola .cabina{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 26px}
+.consola .plato:nth-of-type(1){grid-column:1}
+.consola .plato:nth-of-type(2){grid-column:2}
+.consola .mesa{display:flex;flex-wrap:wrap;grid-row:2;grid-column:1/-1;gap:12px 22px;padding:10px 6px 8px}
+.consola .mesa .pintado:is(#mezclar,#pausa,#salir){display:inline-flex;width:auto;min-height:56px;margin:0;padding:0 20px;font-size:17px;align-self:center}
+.consola .mezclador{flex:1 1 320px;padding:0;font-size:30px}
+.consola .efectos{grid-row:3;grid-column:1/-1;width:min(640px,100%);margin:auto;padding:10px 8px;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
 #grande{display:flex;align-items:center;gap:8px;min-height:44px;font-weight:600;white-space:nowrap}
 body[data-modo=portada] #grande{display:none}
 @media (max-width:679px){#grande{min-width:44px;justify-content:center}#grande span{display:none}}
@@ -456,7 +473,7 @@ body[data-modo=portada] #grande{display:none}
 <script>
 'use strict';
 {
-const VERSION = 8;        // súbelo en cada entrega, junto con el historial de arriba
+const VERSION = 9;        // súbelo en cada entrega, junto con el historial de arriba
 
 /* ==================================================================
    1. MÚSICA DE ARRANQUE
@@ -562,7 +579,8 @@ const VARIADO = {k:'variado', n:'De todo', dicho:'de todo un poco', ritmo:'pop',
 /* ==================================================================
    2. UTILIDADES Y MEMORIA
    ================================================================== */
-const $ = s => document.querySelector(s);
+let consola = null;      // la ventana de la consola, cuando los videos están en otro monitor
+const $ = s => document.querySelector(s) || consola?.document.querySelector(s);
 const raiz = document.documentElement;
 const entre = (x, a, b) => Math.min(b, Math.max(a, x));
 const espera = ms => animar(ms, () => {}).fin;      // no se frena con la pestaña atrás
@@ -598,7 +616,7 @@ let fader = 0, oido = 0, cargandoEntrada = false, enMano = null;   // oido: por 
 let foco = 0;            // qué plato se ve en pantalla completa
 let agachado = 1, mezclaEnCurso = null, dictando = false, cuentaEstilos = 0;
 
-function ponerModo(m) { modo = m; document.body.dataset.modo = m; pintar(); }
+function ponerModo(m) { modo = m; document.body.dataset.modo = m; if (consola) consola.document.body.dataset.modo = m; pintar(); }
 
 /* ==================================================================
    4. RELOJ
@@ -811,7 +829,7 @@ function cargarYouTube() {
 
 class Plato {
   constructor(n) {
-    this.n = n; this.caja = $('#plato' + (n + 1)); this.yt = null; this.vive = false; this.creando = null;
+    this.n = n; this.caja = $('#plato' + (n + 1)); this.ficha = this.caja.querySelector('.ficha'); this.yt = null; this.vive = false; this.creando = null;
     this.tema = null; this.env = 1; this.estado = -2; this.fallo = null; this.ultimo = -1; this.sonoDesde = 0; this.avisa = null;
   }
   /* Deja un tema listo en el plato, sin que suene. */
@@ -884,21 +902,30 @@ function aplicarVolumen() {
   const m = ajustes.volumen / 100 * agachado;
   platos[0].poner(Math.cos(oido * Math.PI / 2) * platos[0].env * m);
   platos[1].poner(Math.sin(oido * Math.PI / 2) * platos[1].env * m);
+  fundir();
 }
 function moverFader(v) {
-  fader = entre(v, 0, 1); if (!cargandoEntrada) oido = fader; raiz.style.setProperty('--f', fader.toFixed(4)); $('#fader').value = Math.round(fader * 1000); aplicarVolumen();
+  fader = entre(v, 0, 1); if (!cargandoEntrada) oido = fader; raiz.style.setProperty('--f', fader.toFixed(4)); consola?.document.documentElement.style.setProperty('--f', fader.toFixed(4)); $('#fader').value = Math.round(fader * 1000); aplicarVolumen();
 }
 function agachar(a, ms) { const de = agachado; animar(ms, k => { agachado = de + (a - de) * k; aplicarVolumen(); }); }
 
 /* En pantalla completa: el que suena, o los dos mientras se mezcla a mano. */
-function pintarFoco() { $('.cabina').dataset.ve = modo === 'mezclando' ? 'los2' : modo === 'cambiando' ? foco : vivo; }
+function pintarFoco() { $('.cabina').dataset.ve = modo === 'mezclando' ? 'los2' : modo === 'cambiando' ? foco : vivo; fundir(); }
+/* Cuánto se ve cada video en grande: aparece y se apaga junto con su volumen. El que entra nunca arranca invisible. */
+function fundir() {
+  for (const p of platos) {
+    const v = p.n === vivo;
+    const o = modo === 'mezclando' ? (p.n ? Math.sin : Math.cos)(fader * Math.PI / 2) : modo === 'cambiando' ? p.env : +v;
+    p.caja.style.setProperty('--o', (modo === 'mezclando' || modo === 'cambiando') && !v ? Math.max(.12, o).toFixed(3) : o.toFixed(3));
+  }
+}
 
 /* YouTube pide que el video esté a la vista cuando arranca solo. */
 async function aLaVista(p) {
   const g = document.fullscreenElement;
   if (g && g !== $('.cabina') && !p.caja.contains(g)) await document.exitFullscreen().catch(() => {});      // el otro video estaba agrandado solo
   foco = p.n; pintarFoco();
-  if (document.fullscreenElement === $('.cabina')) return espera(60);
+  if (document.fullscreenElement === $('.cabina')) return espera(modo === 'mezclando' ? 760 : 60);      // en la mezcla, primero termina de entrar
   const v = p.caja.querySelector('.video').getBoundingClientRect(), z = $('#pista').getBoundingClientRect();
   if (Math.min(v.bottom, z.bottom) - Math.max(v.top, z.top) < v.height * .6) { p.caja.querySelector('.video').scrollIntoView({block: 'nearest', behavior: 'instant'}); await espera(60); }
 }
@@ -1026,10 +1053,11 @@ function alFallar(p) {
 
 /* Cuatro veces por segundo: tiempos en pantalla y el momento de cambiar. */
 function vigilar() {
+  if (consola?.closed) cerrarConsola();
   const p = suena(); if (modo === 'portada' || !p.tema) return;
   const t = p.t, d = p.dur;
   p.caja.querySelector('.avance i').style.width = d ? entre(t / d * 100, 0, 100) + '%' : 0;
-  if (modo !== 'arrancando') p.caja.querySelector('.tiempo').textContent = reloj4(t) + (d ? ' / ' + reloj4(d) : '');
+  if (modo !== 'arrancando') p.ficha.querySelector('.tiempo').textContent = reloj4(t) + (d ? ' / ' + reloj4(d) : '');
   if (modo === 'sonando' && d && performance.now() - p.sonoDesde > 4000) {
     let fin = d - SALIDA; if (+ajustes.largo) fin = Math.min(fin, +ajustes.largo);
     if (t >= fin && p.estado === 1) cambiar();
@@ -1408,11 +1436,11 @@ function boton(icono, nombre, f) { const b = document.createElement('button'); b
 function pintar() {
   const mix = modo === 'mezclando' || modo === 'cambiando', hay = hayMas();
   platos.forEach((p, i) => {
-    const v = i === vivo; p.caja.classList.toggle('vivo', v);
-    p.caja.querySelector('.rol').textContent = !p.tema ? '' : v ? (modo === 'pausado' ? 'Pausa' : modo === 'terminado' ? 'Fin' : mix ? 'Sale' : 'Suena') : mix ? 'Entra' : 'Sigue';
-    p.caja.querySelector('.tema').textContent = p.tema?.t || (v ? '' : 'Aquí espera la próxima');
-    p.caja.querySelector('.artista').textContent = p.tema?.a || '';
-    if (!v) { const z = p.caja.querySelector('.tiempo'); z.textContent = ''; if (p.tema && (modo === 'sonando' || modo === 'pausado')) { const b = document.createElement('button'); b.textContent = 'Cambiar'; b.ariaLabel = 'Poner otra en vez de ' + p.tema.t; b.onclick = cambiarEspera; z.append(b); } }
+    const v = i === vivo; p.caja.classList.toggle('vivo', v); p.ficha.parentNode.classList.toggle('vivo', v);
+    p.ficha.querySelector('.rol').textContent = !p.tema ? '' : v ? (modo === 'pausado' ? 'Pausa' : modo === 'terminado' ? 'Fin' : mix ? 'Sale' : 'Suena') : mix ? 'Entra' : 'Sigue';
+    p.ficha.querySelector('.tema').textContent = p.tema?.t || (v ? '' : 'Aquí espera la próxima');
+    p.ficha.querySelector('.artista').textContent = p.tema?.a || '';
+    if (!v) { const z = p.ficha.querySelector('.tiempo'); z.textContent = ''; if (p.tema && (modo === 'sonando' || modo === 'pausado')) { const b = document.createElement('button'); b.textContent = 'Cambiar'; b.ariaLabel = 'Poner otra en vez de ' + p.tema.t; b.onclick = cambiarEspera; z.append(b); } }
   });
   pintarFoco();
   const m = $('#mezclar'); m.textContent = modo === 'mezclando' ? 'Mezclando…' : modo === 'cambiando' ? 'Cambiando…' : 'Mezclar ahora'; m.disabled = modo !== 'sonando' || !hay;
@@ -1447,10 +1475,51 @@ $('#mezclar').onclick = () => mezclar();
 $('#pausa').onclick = pausar;
 $('#grande').hidden = !CABINA_GRANDE;
 $('#grande').onclick = async () => {
-  try { await $('.cabina').requestFullscreen({navigationUI: 'hide'}); } catch { return decir('El navegador no dejó abrir la pantalla completa. Tócala otra vez.', true); }
+  /* Con un monitor extendido, el navegador pide permiso una vez para saber dónde está. */
+  let laptop, monitor, permiso = true;
+  if (screen.isExtended && window.getScreenDetails) try {
+    const d = await getScreenDetails(), externa = s => !s.isInternal;
+    laptop = d.screens.find(s => s.isInternal) || d.currentScreen;
+    monitor = d.screens.find(s => s !== laptop && externa(s)) || d.screens.find(s => s !== laptop);
+  } catch { permiso = false; }
+  try { await $('.cabina').requestFullscreen(monitor ? {screen: monitor} : {navigationUI: 'hide'}); }
+  catch { return decir(monitor ? 'Ya encontré el otro monitor. Toca Pantalla completa otra vez.' : 'El navegador no dejó abrir la pantalla completa. Tócala otra vez.', true); }
+  if (monitor) {
+    const w = window.open('', '_blank', `popup,left=${laptop.availLeft},top=${laptop.availTop},width=${laptop.availWidth},height=${laptop.availHeight}`);
+    return w ? abrirConsola(w) : decir('El navegador bloqueó la consola. Permite las ventanas emergentes de esta página.', true);
+  }
+  if (!permiso) decir('Para usar el otro monitor, dale permiso a la página para administrar ventanas.', true);
   screen.orientation?.lock?.('landscape').catch(() => {});      // en el celular, acostada; la computadora no lo usa
 };
 $('#salir').onclick = () => document.exitFullscreen().catch(() => {});
+
+/* LA CONSOLA: los videos no se pueden pasar de ventana sin reiniciarlos, así que se quedan donde están
+   y lo que se muda son los controles. Al cerrarla, cada cosa vuelve a su hueco. */
+let huecos = [];
+function abrirConsola(w) {
+  const d = w.document, crear = (q, clase) => { const e = d.createElement(q); e.className = clase || ''; return e; };
+  const mudar = (n, a) => { const h = document.createComment(''); n.before(h); huecos.push([h, n]); a.append(n); };
+  d.title = 'Consola | Pon Otra by Mundi'; d.documentElement.lang = 'es';
+  for (const n of document.querySelectorAll('link[rel=stylesheet],style')) d.head.append(d.importNode(n, true));
+  d.body.className = 'consola'; d.body.dataset.modo = modo; d.documentElement.style.setProperty('--f', fader.toFixed(4));
+  const zona = crear('main'), cabina = crear('section', 'cabina'), lados = platos.map(() => crear('article', 'plato'));
+  const partes = ['header', '.mesa', '.efectos', '.fila', '#ajustes', 'footer'].map(q => document.querySelector(q));
+  mudar(partes[0], d.body); d.body.append(zona); zona.append(cabina); cabina.append(...lados);
+  platos.forEach((p, i) => mudar(p.ficha, lados[i]));
+  mudar(partes[1], cabina); mudar(partes[2], cabina); mudar(partes[3], zona); mudar(partes[4], zona); mudar(partes[5], d.body);
+  consola = w; $('.cabina').dataset.sola = ''; $('#salir').textContent = 'Cerrar pantalla';
+  d.addEventListener('click', e => { const a = e.target.closest?.('a[href^="#"]'); if (a) { e.preventDefault(); d.querySelector(a.getAttribute('href')).scrollIntoView(); } });
+  w.addEventListener('keydown', atajos); w.addEventListener('pagehide', cerrarConsola);
+  pintar(); decir('Los videos están en el otro monitor. Pide y mezcla desde aquí.');
+}
+function cerrarConsola() {
+  if (!consola) return;
+  const w = consola; consola = null;
+  for (const [h, n] of huecos) h.replaceWith(n);
+  huecos = []; delete $('.cabina').dataset.sola; $('#salir').textContent = 'Salir'; pintar(); w.close();
+}
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) cerrarConsola(); });
+addEventListener('pagehide', () => consola?.close());
 for (const b of document.querySelectorAll('[data-efecto]')) b.onclick = () => {
   fx.iniciar(); if (!fx.ctx) return; const d = fx[b.dataset.efecto](fx.ctx.currentTime + .02);
   if (modo === 'sonando' || modo === 'mezclando') { agachar(.55, 90); setTimeout(() => agachar(1, 350), d * 1000); }
@@ -1503,10 +1572,11 @@ $('#formClave').onsubmit = async e => {
 $('#quitarClave').onclick = () => { ajustes.clave = ''; guardarAjustes(); pintarClave(); };
 pintarClave();
 
-addEventListener('keydown', e => {
-  if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(document.activeElement?.tagName)) return;
+function atajos(e) {
+  if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(e.target.tagName)) return;
   if (e.key === '/') { e.preventDefault(); $('#texto').focus(); } else if (e.key === 'm') mezclar(); else if (e.key === ' ') { e.preventDefault(); pausar(); }
-});
+}
+addEventListener('keydown', atajos);
 
 /* ==================================================================
    13. AL ABRIR
