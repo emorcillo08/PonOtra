@@ -1,11 +1,13 @@
 <!DOCTYPE html>
 <html lang="es">
 <!--
-  PON OTRA, versión 2 (24 dic 2026)
+  PON OTRA, versión 3 (24 dic 2026)
   App de DJ con videos de YouTube. Todo está en este archivo: el aspecto (CSS), la pantalla (HTML)
   y el código (JavaScript, en 13 secciones numeradas).
 
   HISTORIAL
+  v3  24 dic 2026  Look Rótulo: portada con el nombre pintado sobre rayos y los ritmos en franjas de
+                   colores, mesa de mezcla amarilla en el celular e ícono nuevo para instalarla.
   v2  24 dic 2026  Logo de Mundi al final de la página, igual que en Quincenas.
   v1  24 dic 2026  Primera versión: dos platos, mezcla a mano, cambio automático con efecto,
                    pedidos por texto, voz y botones, fila, efectos de DJ, búsqueda en YouTube
@@ -14,6 +16,7 @@
   PENDIENTE DE PROBAR
   - La búsqueda con una clave real de Google.
   - El uso en un celular. En iPhone la web no puede cambiar el volumen, así que la mezcla sale como corte.
+  - El ícono nuevo al instalarla en un iPhone y en un Android.
   - Cómo se comporta cuando YouTube mete un anuncio.
 -->
 <head>
@@ -51,7 +54,8 @@ body{margin:0;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) a
   font:500 16px/1.4 var(--texto);color:#fff;background:var(--a);overflow:hidden;-webkit-tap-highlight-color:transparent}
 body::before{position:fixed;inset:0;z-index:-1;--p:76%;
   background:linear-gradient(173deg,var(--a) 0 calc(var(--p) - 12px),var(--amarillo) 0 var(--p),var(--papel) 0 calc(var(--p) + 4px),var(--b) 0)}
-body[data-modo=portada]::before{content:""}
+body[data-modo=portada]::before{content:"";background:repeating-conic-gradient(from 5deg at 50% 32%,#A50B24 0 10deg,var(--rojo) 0 20deg)}
+body[data-modo=portada] h1{opacity:0}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none;padding:0}
 a{color:inherit}
@@ -70,16 +74,40 @@ h1{font:900 27px/1 var(--titulo);color:var(--amarillo);text-shadow:2px 2px 0 var
 /* Zona que se desplaza */
 main{overflow:hidden auto;overscroll-behavior:contain;scroll-behavior:smooth;scrollbar-color:#fff8 transparent}
 
-/* Portada: la pared de ritmos */
-.portada{min-height:100%;display:flex;flex-direction:column;justify-content:center;gap:18px;padding:20px 18px 28px 22px;max-width:1500px;margin:auto}
-.portada p{font-size:19px;font-weight:600;max-width:34ch}
-.pared{display:flex;flex-wrap:wrap;gap:.04em .34em;rotate:-3.5deg;transform-origin:0 50%;
-  font:900 clamp(33px,min(11.6vw,5.7dvh),60px)/1.06 var(--titulo)}
-.pared button{color:#fff;text-shadow:.045em .05em 0 var(--tinta);text-align:left;transition:translate .15s}
-.pared button:nth-child(3n+2){color:var(--amarillo)}
-.pared button:hover{translate:.06em -.03em}
-.pared button:active{translate:.03em .03em;text-shadow:.02em .02em 0 var(--tinta)}
-#retomar{align-self:flex-start;min-height:44px;font-weight:600;text-decoration:underline;text-underline-offset:5px;text-align:left}
+/* Portada: el nombre pintado sobre rayos y los ritmos en franjas, como un diablo rojo */
+.portada{min-height:100%;display:flex;flex-direction:column}
+.cartel{flex:1 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:2px 16px 16px;text-align:center}
+.rotulo{font:900 clamp(66px,min(25vw,12.5dvh),112px)/.86 var(--titulo);color:var(--amarillo);text-shadow:.06em .07em 0 var(--tinta);rotate:-6deg}
+.rotulo span{display:block}
+.cartel p{font-size:17px;font-weight:650;text-wrap:balance}
+.pared{flex:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:clamp(48px,13.5dvh - 37px,84px);
+  --corte:18px;font:900 clamp(27px,8.3vw,42px)/1 var(--titulo)}
+.pared button{--c:var(--azul);--t:#fff;background:var(--c);color:var(--t);white-space:nowrap;padding:0 4px .08em;outline-color:currentColor;outline-offset:-7px}
+.pared button:is(:nth-child(2),:nth-child(5),:nth-child(8)){--c:var(--amarillo);--t:var(--tinta)}
+.pared button:is(:nth-child(3),:nth-child(10)){--c:var(--tinta);--t:var(--amarillo)}
+.pared button:is(:nth-child(4),:nth-child(9)){--c:var(--rojo)}
+.pared button:is(:nth-child(6),:nth-child(11)){--c:var(--papel);--t:var(--rojo)}
+.pared button:is(:nth-child(1),:nth-child(4),:nth-child(7),:nth-child(9)){text-shadow:.055em .06em 0 var(--tinta)}
+.pared button:active{filter:brightness(.88)}
+@media (hover:hover){.pared button:hover{text-decoration:underline;text-decoration-thickness:.07em;text-underline-offset:.14em}}
+@media (max-width:679px){
+  .pared button:nth-child(5){grid-column:1/-1}
+  .pared button:is(:nth-child(2),:nth-child(4),:nth-child(7),:nth-child(9),:nth-child(11)){margin-left:calc(-1*var(--corte));clip-path:polygon(var(--corte) 0,100% 0,100% 100%,0 100%)}
+}
+@media (min-width:680px) and (max-width:1079px){
+  .pared{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .pared button{grid-column:span 2}
+  .pared button:nth-child(n+10){grid-column:span 3}
+  .pared button:nth-child(5){--c:var(--azul);--t:#fff;text-shadow:.055em .06em 0 var(--tinta)}
+  .pared button:not(:nth-child(3n+1)){margin-left:calc(-1*var(--corte));clip-path:polygon(var(--corte) 0,100% 0,100% 100%,0 100%)}
+}
+@media (min-width:1080px){
+  .pared{grid-template-columns:repeat(12,minmax(0,1fr))}
+  .pared button{grid-column:span 3}
+  .pared button:nth-child(n+9){grid-column:span 4}
+  .pared button:not(:nth-child(4n+1)){margin-left:calc(-1*var(--corte));clip-path:polygon(var(--corte) 0,100% 0,100% 100%,0 100%)}
+}
+#retomar{min-height:44px;color:#fff;font-weight:600;text-decoration:underline;text-underline-offset:5px}
 body:not([data-modo=portada]) .portada,body[data-modo=portada] :is(.cabina,.fila){display:none}
 
 /* Los dos platos */
@@ -102,9 +130,7 @@ body:not([data-modo=mezclando]) .plato:not(.vivo) .num{opacity:.72}
 .plato:not(.vivo) .avance{visibility:hidden}
 
 /* La mesa: mezclar, pausar y el mezclador */
-.mesa{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:12px 14px 26px;align-items:center;
-  --p:calc((100% - 3px)*(1 - var(--f)) + 15px*var(--f));
-  background:linear-gradient(178deg,var(--a) 0 calc(var(--p) - 9px),var(--amarillo) 0 calc(var(--p) - 3px),var(--papel) 0 var(--p),var(--b) 0)}
+.mesa{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:12px 20px 10px;align-items:center;background:var(--amarillo);color:var(--tinta)}
 .pintado{position:relative;isolation:isolate;min-height:52px;padding:0 20px;font-weight:700;font-size:17px;display:inline-flex;align-items:center;justify-content:center;gap:9px}
 .pintado::before{content:"";position:absolute;inset:0;z-index:-1;transform:skewX(-9deg);background:var(--tinta)}
 .pintado.fuerte{color:var(--tinta)}
@@ -129,12 +155,24 @@ input[type=range]::-moz-range-thumb{width:17px;height:17px;border-radius:50%;bac
 #fader::-moz-range-thumb{width:32px;height:44px;border-radius:3px;border:0;
   background:linear-gradient(90deg,#fff 0 14px,var(--tinta) 0 18px,#fff 0);box-shadow:0 3px 0 #0006}
 
+/* En el celular la mesa es una franja amarilla: ahí los botones van en negro y crema */
+@media (max-width:679px){
+  .mesa :focus-visible{outline-color:var(--tinta)}
+  .mesa #mezclar{color:var(--amarillo)}
+  .mesa #mezclar::before,.mesa #mezclar:is(:disabled,:active)::before{background:var(--tinta)}
+  .mesa #mezclar:disabled{color:#ffffffb3}
+  .mesa #pausa{color:var(--tinta)}
+  .mesa #pausa::before,.mesa #pausa:is(:hover,:active,:disabled)::before{background:var(--papel)}
+  .mesa #pausa:disabled{color:#1a0a10a6}
+}
+
 .efectos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 12px;padding:14px 18px}
 .efectos .pintado{padding:0 4px;font-size:15px;min-height:48px}
 
 /* La fila */
 .fila{background:var(--tinta);padding:18px max(14px,(100% - 1452px)/2) 28px}
 h2{font:800 25px/1.1 var(--titulo)}
+.fila h2{color:var(--amarillo)}
 .fila ol{list-style:none;margin-top:6px}
 .fila li{display:grid;grid-template-columns:86px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 0;border-top:1px solid #ffffff47}
 .fila li:first-child{border-top:0}
@@ -192,14 +230,17 @@ body[data-modo=portada] .generos{display:none}
 
 /* Mediano: los platos se ponen lado a lado, con la franja entre los dos */
 @media (min-width:680px){
-  body::before{content:"";background:linear-gradient(90deg,var(--a) 0 calc(50% - 7px),var(--amarillo) 0 calc(50% + 4px),var(--papel) 0 calc(50% + 7px),var(--b) 0)}
+  body:not([data-modo=portada])::before{content:"";background:linear-gradient(90deg,var(--a) 0 calc(50% - 7px),var(--amarillo) 0 calc(50% + 4px),var(--papel) 0 calc(50% + 7px),var(--b) 0)}
   .plato,.plato:nth-of-type(2),.mesa,.efectos{background:none}
+  .mesa{color:#fff}
   header{padding:10px 24px;gap:26px}
   h1{font-size:34px}
   .volumen input{width:130px}
-  .portada{padding:26px 40px 34px;gap:26px}
-  .portada p{font-size:21px}
-  .pared{font-size:clamp(46px,min(10vw,11dvh),118px)}
+  .rotulo{font-size:clamp(76px,min(15vw,21dvh),260px)}
+  .rotulo span{display:inline}
+  .cartel{gap:clamp(22px,6dvh,72px)}
+  .cartel p{font-size:21px}
+  .pared{--corte:26px;grid-auto-rows:clamp(64px,13dvh,170px);font-size:clamp(29px,3.2vw,68px)}
   .cabina{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 26px;padding:4px 24px 10px;align-items:start;max-width:1500px;margin:auto}
   .plato{grid-row:1}
   .mesa{grid-row:2;grid-column:1/-1;grid-template-columns:auto auto minmax(0,1fr);gap:12px 22px;padding:10px 6px 8px}
@@ -215,11 +256,9 @@ body[data-modo=portada] .generos{display:none}
   footer{padding:11px 24px 14px}
   .generos{flex-wrap:wrap;overflow:visible}
 }
-@media (min-width:680px) and (max-width:1079px){body[data-modo=portada]::before{background:linear-gradient(173deg,var(--a) 0 calc(var(--p) - 12px),var(--amarillo) 0 var(--p),var(--papel) 0 calc(var(--p) + 4px),var(--b) 0)}}
 /* Ancho: la mesa queda en medio y la franja la cruza durante la mezcla */
 @media (min-width:1080px){
-  body::before{--p:calc(50% + 89px*(1 - 2*var(--f)));background:linear-gradient(97deg,var(--a) 0 calc(var(--p) - 8px),var(--amarillo) 0 calc(var(--p) + 4px),var(--papel) 0 calc(var(--p) + 8px),var(--b) 0)}
-  body[data-modo=portada]::before{--p:66%;background:linear-gradient(97deg,var(--a) 0 calc(var(--p) - 18px),var(--amarillo) 0 var(--p),var(--papel) 0 calc(var(--p) + 6px),var(--b) 0)}
+  body:not([data-modo=portada])::before{--p:calc(50% + 89px*(1 - 2*var(--f)));background:linear-gradient(97deg,var(--a) 0 calc(var(--p) - 8px),var(--amarillo) 0 calc(var(--p) + 4px),var(--papel) 0 calc(var(--p) + 8px),var(--b) 0)}
   .cabina{grid-template-columns:minmax(0,1fr) 172px minmax(0,1fr);gap:0 22px}
   .mesa{display:contents}
   .plato:nth-of-type(1){grid-column:1}.plato:nth-of-type(2){grid-column:3}
@@ -251,9 +290,12 @@ body[data-modo=portada] .generos{display:none}
 
 <main id="pista">
   <section class="portada" aria-label="Para empezar">
-    <p>¿Qué ponemos? Toca un ritmo o pide abajo lo que quieras.</p>
+    <div class="cartel">
+      <div class="rotulo" aria-hidden="true"><span>Pon</span> <span>Otra</span></div>
+      <p>Toca un ritmo o pide lo que quieras</p>
+      <button id="retomar" hidden></button>
+    </div>
     <div class="pared" id="pared"></div>
-    <button id="retomar" hidden></button>
   </section>
 
   <section class="cabina" aria-label="Cabina">
@@ -364,7 +406,7 @@ body[data-modo=portada] .generos{display:none}
 <script>
 'use strict';
 {
-const VERSION = 2;        // súbelo en cada entrega, junto con el historial de arriba
+const VERSION = 3;        // súbelo en cada entrega, junto con el historial de arriba
 
 /* ==================================================================
    1. MÚSICA DE ARRANQUE
@@ -1386,13 +1428,16 @@ if (sesion?.temas?.length > 1 && Date.now() - sesion.t < 432e5) {
   b.onclick = () => { fx.iniciar(); if (sesion.estilo?.todos?.length) { const s = sesion.estilo, g = GENEROS.find(x => x.k === s.clave); estilo = {id: ++cuentaEstilos, ...s, reserva: ordenar(s.todos), mas: null}; if (g) estilo.ritmo = g.ritmo; } fila = sesion.temas.map(t => ({...t, e: t.pedido ? undefined : estilo?.id})); decir('Seguimos.'); arrancar(); };
 }
 /* Ícono y datos para instalarla como app. Se arman aquí para que todo viva en un solo archivo. */
-const DISCO = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><path fill="#FFCB05" d="M0 0h512v512H0z"/><circle cx="256" cy="256" r="196" fill="#1A0A10"/><g fill="none" stroke="#fff" stroke-opacity=".13" stroke-width="3"><circle cx="256" cy="256" r="178"/><circle cx="256" cy="256" r="160"/><circle cx="256" cy="256" r="142"/><circle cx="256" cy="256" r="124"/></g><clipPath id="c"><circle cx="256" cy="256" r="104"/></clipPath><g clip-path="url(#c)"><path fill="#C8102E" d="M0 0h512v512H0z"/><g transform="rotate(12 256 256)"><path fill="#0B3D91" d="M256 0h300v512H256z"/><path fill="#FFCB05" d="M241 0h20v512h-20z"/><path fill="#FFFCF3" d="M261 0h8v512h-8z"/></g></g><circle cx="256" cy="256" r="15" fill="#FFCB05"/></svg>`;
+const OTRA = 'M-147.7 4Q-172.9 4 -186.4 -8.7Q-199.9 -21.5 -199.9 -46.6Q-199.9 -60.4 -196.5 -72.7Q-193.1 -85 -186.9 -95.3Q-180.6 -105.6 -171.8 -113.1Q-162.9 -120.5 -151.9 -124.7Q-140.9 -128.8 -128.2 -128.8Q-125.2 -128.8 -122.1 -128.5Q-119 -128.2 -115.5 -127.3Q-125 -125.1 -132.4 -120.9Q-139.7 -116.7 -145 -110Q-150.2 -103.4 -153.5 -94.1Q-156.7 -84.8 -158.2 -72.8Q-159.8 -60.7 -159.8 -45.6Q-159.8 -25 -155.1 -17.2Q-150.4 -9.4 -142 -9.4Q-134.6 -9.4 -128.3 -15.5Q-122.1 -21.5 -117.1 -31.4Q-112.1 -41.2 -108.7 -52.7Q-105.3 -64.2 -103.6 -75.3Q-101.8 -86.3 -102 -94.6Q-102.2 -101.8 -103.8 -106.5Q-105.3 -111.3 -109 -111.3Q-112.7 -111.3 -115.2 -106.8Q-117.7 -102.3 -118.8 -95.7Q-119.9 -89.1 -119.9 -82.4Q-119.5 -75.8 -117.6 -70Q-115.6 -64.2 -111.2 -62.9Q-114.5 -58 -119.6 -55.4Q-124.7 -52.8 -129.8 -52.8Q-137.5 -52.8 -143.2 -57.6Q-148.8 -62.4 -148.9 -74.3Q-148.9 -81.7 -146.6 -89.9Q-144.3 -98.1 -139.2 -105.3Q-134 -112.6 -125.7 -117.1Q-117.3 -121.6 -105.5 -121.6Q-92.5 -121.6 -83.9 -115.9Q-75.3 -110.2 -71 -100.5Q-66.7 -90.7 -66.5 -78.6Q-66.1 -67.9 -69.2 -56.5Q-72.2 -45.1 -78.7 -34.3Q-85.1 -23.6 -94.9 -14.9Q-104.6 -6.3 -117.8 -1.1Q-130.9 4 -147.7 4ZM-34.7 3.7Q-44.8 3.7 -51.9 -1.5Q-59 -6.6 -59 -16.7Q-59 -20.4 -58.2 -25.9Q-57.5 -31.3 -56.5 -37.4Q-55.5 -43.4 -54.4 -48.9Q-53.3 -54.5 -52.7 -58L-47.2 -85.6H-57.5L-56.8 -91.1Q-45.4 -94.4 -33.9 -100.2Q-22.4 -106 -10.9 -114.3H-1.4L-6 -93.8H8.4L6.7 -85.6H-7.3L-17.6 -30.9Q-17.8 -28.5 -18.1 -26.2Q-18.5 -23.9 -18.5 -21.7Q-18.5 -14.5 -14.9 -12.7Q-11.3 -10.9 -5.6 -12.1Q-8.6 -5.3 -13.3 -1.9Q-18.1 1.5 -23.7 2.6Q-29.3 3.7 -34.7 3.7ZM-4.1 4 14.8 -93.8 48.1 -97.9 45 -79.5Q49.4 -88.7 56.5 -93.1Q63.6 -97.5 73.9 -97.5Q85.3 -97.5 91.5 -92Q97.8 -86.5 97.8 -75.4Q97.8 -63.1 90.3 -55.4Q82.9 -47.7 71.3 -47.7Q67.8 -47.7 64.4 -48.5Q61 -49.3 59.2 -51.2Q62.7 -55.6 65 -62.7Q67.3 -69.9 67.3 -75.6Q67.3 -78.6 66.3 -81Q65.4 -83.4 62.1 -83.4Q59.9 -83.4 57.7 -81.9Q55.5 -80.4 53.5 -77.1Q51.4 -73.8 49.7 -68.4Q47.9 -62.9 46.6 -54.8L37.8 0ZM123.9 3.7Q113.3 3.7 106.4 -0.8Q99.5 -5.3 96.1 -13.5Q92.8 -21.7 92.8 -32.9Q92.8 -46.9 97.2 -58.7Q101.7 -70.5 109.7 -79.2Q117.7 -88 128.2 -92.7Q138.6 -97.5 150.8 -97.5Q160.5 -97.5 170.5 -94L201.9 -97.9L189.1 -29.4Q188.9 -28 188.5 -25.8Q188.1 -23.6 188.1 -21.7Q188.1 -18 190.3 -14.8Q192.6 -11.6 197.7 -11.2Q196.1 -6.1 191.8 -2.8Q187.6 0.6 182.3 2.1Q176.9 3.7 171.8 3.7Q165.5 3.7 159.9 1.1Q154.3 -1.5 151.9 -6.8Q147.1 -2 140.1 0.8Q133.1 3.7 123.9 3.7ZM136.3 -8.3Q140.7 -8.3 143.5 -11.8Q146.4 -15.3 147.9 -20.2Q149.5 -25.2 150.2 -29.6L159.6 -83.7Q157.4 -85.2 155.4 -85.8Q153.4 -86.5 151.7 -86.5Q146.6 -86.5 142.9 -81.6Q139.2 -76.7 136.7 -68.8Q134.2 -60.9 132.8 -51.9Q131.5 -42.9 130.9 -34.4Q130.4 -25.9 130.4 -20.1Q130.4 -16 131.4 -12.1Q132.4 -8.3 136.3 -8.3Z';      // la palabra «Otra» en Sansita Swashed, ya dibujada para no depender de la letra
+const icono = escala => `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><path fill="#C8102E" d="M0 0h512v512H0z"/><path fill="#A50B24" d="M256 270L676 270L665 363zM256 270L634 452L584 531zM256 270L517 598L438 648zM256 270L349 679L256 690zM256 270L162 679L73 648zM256 270L-5 598L-72 531zM256 270L-122 452L-153 363zM256 270L-164 270L-153 176zM256 270L-122 87L-72 8zM256 270L-5 -58L73 -108zM256 270L162 -139L255 -150zM256 270L349 -139L438 -108zM256 270L517 -58L584 8zM256 270L634 87L665 176z"/><path fill="#FFCB05" d="M0 372 512 318V512H0z"/><path fill="#FFFCF3" d="M0 398 512 344V512H0z"/><path fill="#0B3D91" d="M0 410 512 356V512H0z"/><g transform="rotate(-6 256 256) translate(256 ${250 + 54 * escala}) scale(${escala})"><path fill="#1A0A10" stroke="#1A0A10" stroke-width="14" stroke-linejoin="round" d="${OTRA}"/><path fill="#1A0A10" d="${OTRA}" transform="translate(12 12)"/><path fill="#FFCB05" d="${OTRA}"/></g></svg>`;
 async function vestir() {
-  const im = new Image(); im.src = $('link[rel=icon]').href = 'data:image/svg+xml,' + encodeURIComponent(DISCO); await im.decode();
-  const png = n => { const c = document.createElement('canvas'); c.width = c.height = n; c.getContext('2d').drawImage(im, 0, 0, n, n); return c.toDataURL('image/png'); };
+  const dibujo = async escala => { const im = new Image(); im.src = 'data:image/svg+xml,' + encodeURIComponent(icono(escala)); await im.decode(); return im; };
+  const entero = await dibujo(1), recortable = await dibujo(.82);      // Android recorta el segundo en círculo: la palabra va más chica
+  $('link[rel=icon]').href = entero.src;
+  const png = (n, im = entero) => { const c = document.createElement('canvas'); c.width = c.height = n; c.getContext('2d').drawImage(im, 0, 0, n, n); return c.toDataURL('image/png'); };
   $('link[rel=apple-touch-icon]').href = png(192);
   const aqui = location.origin + location.pathname;
-  const icons = [192, 512].flatMap(n => ['any', 'maskable'].map(purpose => ({src: png(n), sizes: `${n}x${n}`, type: 'image/png', purpose})));
+  const icons = [192, 512].flatMap(n => ['any', 'maskable'].map(purpose => ({src: png(n, purpose === 'maskable' ? recortable : entero), sizes: `${n}x${n}`, type: 'image/png', purpose})));
   $('link[rel=manifest]').href = URL.createObjectURL(new Blob([JSON.stringify({name: 'Pon Otra', short_name: 'Pon Otra', lang: 'es', id: aqui, start_url: aqui, scope: aqui, display: 'standalone', background_color: '#C8102E', theme_color: '#C8102E', icons})], {type: 'application/manifest+json'}));
 }
 
