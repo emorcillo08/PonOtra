@@ -1,12 +1,14 @@
 <!DOCTYPE html>
 <html lang="es">
 <!--
-  PON OTRA, versión 4 (24 dic 2026)
+  PON OTRA, versión 5 (24 dic 2026)
   App de DJ con videos de YouTube. Todo está en este archivo: el aspecto (CSS), la pantalla (HTML)
   y el código (JavaScript, en 13 secciones numeradas). Solo van aparte los datos para instalarla
   (manifest.webmanifest) y sus íconos (carpeta icons), porque Android los pide como archivos.
 
   HISTORIAL
+  v5  24 dic 2026  Pedidos por voz en el celular: no se pierde lo que ya se escuchó, no se repiten
+                   palabras y, si el micrófono falla, la app siempre dice qué pasó.
   v4  24 dic 2026  Instalación en Android: los datos y los íconos de la app ahora son archivos
                    publicados, para que se instale como app y no como acceso directo de Chrome.
   v3  24 dic 2026  Look Rótulo: portada con el nombre pintado sobre rayos y los ritmos en franjas de
@@ -19,7 +21,8 @@
   PENDIENTE DE PROBAR
   - La búsqueda con una clave real de Google.
   - El uso en un celular. En iPhone la web no puede cambiar el volumen, así que la mezcla sale como corte.
-  - Instalarla en un Android (que salga sin la marca de Chrome) y en un iPhone, con el ícono nuevo.
+  - Pedir por voz en un Android real mientras suena una canción.
+  - Instalarla en un iPhone, con el ícono nuevo.
   - Cómo se comporta cuando YouTube mete un anuncio.
 -->
 <head>
@@ -409,7 +412,7 @@ body[data-modo=portada] .generos{display:none}
 <script>
 'use strict';
 {
-const VERSION = 4;        // súbelo en cada entrega, junto con el historial de arriba
+const VERSION = 5;        // súbelo en cada entrega, junto con el historial de arriba
 
 /* ==================================================================
    1. MÚSICA DE ARRANQUE
@@ -1299,22 +1302,46 @@ function parecidas(texto, temas) {
    10. PEDIR CON LA VOZ
    ================================================================== */
 const Oido = window.SpeechRecognition || window.webkitSpeechRecognition;
+const FALLA_MIC = {
+  'not-allowed': 'El navegador no tiene permiso para usar el micrófono.',
+  'service-not-allowed': 'Este navegador no deja pedir con la voz. Prueba en Chrome o escribe tu pedido.',
+  'language-not-supported': 'El dictado en español no está disponible aquí. Escribe tu pedido.',
+  'audio-capture': 'No pude usar el micrófono. Revisa que otra app no lo tenga ocupado.',
+  'network': 'El dictado se quedó sin conexión. Prueba otra vez o escribe tu pedido.',
+  'aborted': 'Se cortó el micrófono. Tócalo y prueba otra vez.'
+};
+/* Algunos Android mandan la frase varias veces, cada vez más completa: "pon", "pon salsa". Se queda con la completa. */
+function unirDictado(trozos) {
+  let s = '';
+  for (const t of trozos.map(x => x.trim()).filter(Boolean)) s = norm(t).startsWith(norm(s)) ? t : s + ' ' + t;
+  return s;
+}
 if (Oido) {
   const mic = $('#mic'); mic.hidden = false; let o = null;
   mic.onclick = () => {
     if (o) return o.stop();
-    fx.iniciar(); o = new Oido(); o.lang = 'es-PA'; o.interimResults = true;
-    const sonaba = modo === 'sonando'; let dicho = '';
-    o.onstart = () => { dictando = true; mic.classList.add('oye'); agachar(.25, 200); decir('Te escucho…'); };
-    o.onresult = e => { dicho = [...e.results].map(r => r[0].transcript).join(' '); $('#texto').value = dicho; };
-    o.onerror = e => { if (e.error === 'not-allowed') decir('El navegador no tiene permiso para usar el micrófono.', true); else if (e.error === 'no-speech') decir('No te escuché. Toca el micrófono y prueba otra vez.'); };
-    o.onend = async () => {
-      o = null; mic.classList.remove('oye'); agachar(1, 500);
+    fx.iniciar(); const yo = o = new Oido(); o.lang = 'es-PA'; o.interimResults = true;
+    const sonaba = modo === 'sonando'; let dicho = '', falla = '', reloj;
+    /* Si el celular no avisa que terminó, se cierra solo y usa lo que alcanzó a oír. */
+    const plazo = ms => { clearTimeout(reloj); reloj = setTimeout(() => { try { yo.stop(); } catch {} reloj = setTimeout(() => { fin(); try { yo.abort(); } catch {} }, 1500); }, ms); };
+    const fin = () => {
+      if (o !== yo) return;
+      clearTimeout(reloj); o = null; mic.classList.remove('oye'); agachar(1, 500);
       if (sonaba && suena().estado === 2) suena().yt.playVideo();   // algunos celulares pausan al dictar
       setTimeout(() => dictando = false, 800);
       if (dicho) { $('#texto').value = ''; pedir(dicho); }
+      else decir(FALLA_MIC[falla] || 'No te escuché. Toca el micrófono y prueba otra vez.', !!FALLA_MIC[falla]);
     };
-    try { o.start(); } catch { o = null; }
+    o.onstart = () => { if (o !== yo) return; dictando = true; mic.classList.add('oye'); agachar(.25, 200); decir('Te escucho…'); };
+    o.onresult = e => {
+      if (o !== yo) return;
+      const s = unirDictado([...e.results].map(r => r[0].transcript));
+      if (s && s !== dicho) { dicho = s; $('#texto').value = s; plazo(3000); }      // un final vacío no borra lo que ya se oyó
+    };
+    o.onerror = e => { falla = e.error; };
+    o.onend = fin;
+    plazo(15000);
+    try { o.start(); } catch { falla = 'aborted'; fin(); }
   };
 }
 
