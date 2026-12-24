@@ -1,12 +1,14 @@
 <!DOCTYPE html>
 <html lang="es">
 <!--
-  PON OTRA, versión 5 (24 dic 2026)
+  PON OTRA, versión 6 (24 dic 2026)
   App de DJ con videos de YouTube. Todo está en este archivo: el aspecto (CSS), la pantalla (HTML)
   y el código (JavaScript, en 13 secciones numeradas). Solo van aparte los datos para instalarla
   (manifest.webmanifest) y sus íconos (carpeta icons), porque Android los pide como archivos.
 
   HISTORIAL
+  v6  24 dic 2026  «By Mundi» en la portada, bajo el nombre. Al abrir la app instalada en Android, la
+                   pantalla de entrada dice «Pon Otra by Mundi»; el ícono del celular sigue igual.
   v5  24 dic 2026  Pedidos por voz en el celular: no se pierde lo que ya se escuchó, no se repiten
                    palabras y, si el micrófono falla, la app siempre dice qué pasó.
   v4  24 dic 2026  Instalación en Android: los datos y los íconos de la app ahora son archivos
@@ -21,7 +23,7 @@
   PENDIENTE DE PROBAR
   - La búsqueda con una clave real de Google.
   - El uso en un celular. En iPhone la web no puede cambiar el volumen, así que la mezcla sale como corte.
-  - Pedir por voz en un Android real mientras suena una canción.
+  - La pantalla de entrada con «Pon Otra by Mundi», instalada en un Android real.
   - Instalarla en un iPhone, con el ícono nuevo.
   - Cómo se comporta cuando YouTube mete un anuncio.
 -->
@@ -82,9 +84,10 @@ main{overflow:hidden auto;overscroll-behavior:contain;scroll-behavior:smooth;scr
 
 /* Portada: el nombre pintado sobre rayos y los ritmos en franjas, como un diablo rojo */
 .portada{min-height:100%;display:flex;flex-direction:column}
-.cartel{flex:1 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:2px 16px 16px;text-align:center}
-.rotulo{font:900 clamp(66px,min(25vw,12.5dvh),112px)/.86 var(--titulo);color:var(--amarillo);text-shadow:.06em .07em 0 var(--tinta);rotate:-6deg}
+.cartel{flex:1 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:2px 16px 14px;text-align:center}
+.rotulo{font:900 clamp(62px,min(25vw,10.4dvh),112px)/.86 var(--titulo);color:var(--amarillo);text-shadow:.06em .07em 0 var(--tinta);rotate:-6deg}
 .rotulo span{display:block}
+.rotulo small{display:block;margin:.25em .1em 0 0;font-size:.3em;line-height:1;text-align:right;color:var(--papel);text-shadow:.07em .08em 0 var(--tinta)}
 .cartel p{font-size:17px;font-weight:650;text-wrap:balance}
 .pared{flex:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:clamp(48px,13.5dvh - 37px,84px);
   --corte:18px;font:900 clamp(27px,8.3vw,42px)/1 var(--titulo)}
@@ -243,7 +246,9 @@ body[data-modo=portada] .generos{display:none}
   h1{font-size:34px}
   .volumen input{width:130px}
   .rotulo{font-size:clamp(76px,min(15vw,21dvh),260px)}
+  .rotulo{position:relative}
   .rotulo span{display:inline}
+  .rotulo small{position:absolute;right:.1em;top:100%;margin:.35em 0 0;font-size:.24em}
   .cartel{gap:clamp(22px,6dvh,72px)}
   .cartel p{font-size:21px}
   .pared{--corte:26px;grid-auto-rows:clamp(64px,13dvh,170px);font-size:clamp(29px,3.2vw,68px)}
@@ -297,7 +302,7 @@ body[data-modo=portada] .generos{display:none}
 <main id="pista">
   <section class="portada" aria-label="Para empezar">
     <div class="cartel">
-      <div class="rotulo" aria-hidden="true"><span>Pon</span> <span>Otra</span></div>
+      <div class="rotulo" aria-hidden="true"><span>Pon</span> <span>Otra</span><small>By Mundi</small></div>
       <p>Toca un ritmo o pide lo que quieras</p>
       <button id="retomar" hidden></button>
     </div>
@@ -412,7 +417,7 @@ body[data-modo=portada] .generos{display:none}
 <script>
 'use strict';
 {
-const VERSION = 5;        // súbelo en cada entrega, junto con el historial de arriba
+const VERSION = 6;        // súbelo en cada entrega, junto con el historial de arriba
 
 /* ==================================================================
    1. MÚSICA DE ARRANQUE
