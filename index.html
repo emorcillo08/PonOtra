@@ -1,12 +1,20 @@
 <!DOCTYPE html>
 <html lang="es">
 <!--
-  PON OTRA, versión 5 (24 dic 2026)
+  PON OTRA BY MUNDI, versión 9 (24 dic 2026)
   App de DJ con videos de YouTube. Todo está en este archivo: el aspecto (CSS), la pantalla (HTML)
   y el código (JavaScript, en 13 secciones numeradas). Solo van aparte los datos para instalarla
   (manifest.webmanifest) y sus íconos (carpeta icons), porque Android los pide como archivos.
 
   HISTORIAL
+  v9  24 dic 2026  Con dos monitores, Pantalla completa manda los videos al otro y deja una consola en la
+                   laptop. En grande, los videos entran y salen con desvanecimiento, al ritmo del volumen.
+  v8  24 dic 2026  Pantalla completa que sigue a la canción: el video grande siempre es el que suena.
+                   El botón está arriba y reemplaza al de YouTube, que agrandaba un solo plato.
+  v7  24 dic 2026  «By Mundi» en todos los lugares donde sale el nombre: la cabina, la pestaña del
+                   navegador, Ajustes y el nombre bajo el ícono del celular.
+  v6  24 dic 2026  «By Mundi» en la portada, bajo el nombre. Al abrir la app instalada en Android, la
+                   pantalla de entrada dice «Pon Otra by Mundi»; el ícono del celular sigue igual.
   v5  24 dic 2026  Pedidos por voz en el celular: no se pierde lo que ya se escuchó, no se repiten
                    palabras y, si el micrófono falla, la app siempre dice qué pasó.
   v4  24 dic 2026  Instalación en Android: los datos y los íconos de la app ahora son archivos
@@ -21,14 +29,16 @@
   PENDIENTE DE PROBAR
   - La búsqueda con una clave real de Google.
   - El uso en un celular. En iPhone la web no puede cambiar el volumen, así que la mezcla sale como corte.
-  - Pedir por voz en un Android real mientras suena una canción.
+  - La pantalla de entrada con «Pon Otra by Mundi», instalada en un Android real.
   - Instalarla en un iPhone, con el ícono nuevo.
+  - Los dos monitores en una computadora real, y pedir por voz desde la consola.
+  - La pantalla completa en un celular Android. En iPhone queda el botón de YouTube, que no sigue el cambio.
   - Cómo se comporta cuando YouTube mete un anuncio.
 -->
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
-<title>Pon Otra</title>
+<title>Pon Otra by Mundi</title>
 <meta name="description" content="Pide música y la app la va mezclando como un DJ, con videos de YouTube.">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#C8102E">
@@ -73,6 +83,7 @@ h1,h2,h3,p,ol{margin:0;padding:0}
 /* Encabezado */
 header{display:flex;align-items:center;gap:14px;padding:8px 14px}
 h1{font:900 27px/1 var(--titulo);color:var(--amarillo);text-shadow:2px 2px 0 var(--tinta);margin-right:auto;white-space:nowrap}
+h1 small{display:block;font-size:max(14px,.46em);line-height:1;text-align:right;color:var(--papel);text-shadow:1px 1px 0 var(--tinta)}
 .volumen{display:flex;align-items:center;gap:8px}
 .volumen input{width:84px}
 .ir{display:grid;place-items:center;min-height:44px;padding:0 4px;font-weight:600;text-underline-offset:4px}
@@ -82,9 +93,10 @@ main{overflow:hidden auto;overscroll-behavior:contain;scroll-behavior:smooth;scr
 
 /* Portada: el nombre pintado sobre rayos y los ritmos en franjas, como un diablo rojo */
 .portada{min-height:100%;display:flex;flex-direction:column}
-.cartel{flex:1 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:2px 16px 16px;text-align:center}
-.rotulo{font:900 clamp(66px,min(25vw,12.5dvh),112px)/.86 var(--titulo);color:var(--amarillo);text-shadow:.06em .07em 0 var(--tinta);rotate:-6deg}
+.cartel{flex:1 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:2px 16px 14px;text-align:center}
+.rotulo{font:900 clamp(62px,min(25vw,10.4dvh),112px)/.86 var(--titulo);color:var(--amarillo);text-shadow:.06em .07em 0 var(--tinta);rotate:-6deg}
 .rotulo span{display:block}
+.rotulo small{display:block;margin:.25em .1em 0 0;font-size:.3em;line-height:1;text-align:right;color:var(--papel);text-shadow:.07em .08em 0 var(--tinta)}
 .cartel p{font-size:17px;font-weight:650;text-wrap:balance}
 .pared{flex:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:clamp(48px,13.5dvh - 37px,84px);
   --corte:18px;font:900 clamp(27px,8.3vw,42px)/1 var(--titulo)}
@@ -243,7 +255,9 @@ body[data-modo=portada] .generos{display:none}
   h1{font-size:34px}
   .volumen input{width:130px}
   .rotulo{font-size:clamp(76px,min(15vw,21dvh),260px)}
+  .rotulo{position:relative}
   .rotulo span{display:inline}
+  .rotulo small{position:absolute;right:.1em;top:100%;margin:.35em 0 0;font-size:.24em}
   .cartel{gap:clamp(22px,6dvh,72px)}
   .cartel p{font-size:21px}
   .pared{--corte:26px;grid-auto-rows:clamp(64px,13dvh,170px);font-size:clamp(29px,3.2vw,68px)}
@@ -280,24 +294,69 @@ body[data-modo=portada] .generos{display:none}
   #ajustes h2,#ajustes>div>.nota{grid-column:1/-1}
 }
 @media (min-width:1080px) and (max-height:800px){.video{aspect-ratio:auto;height:max(200px,38vh)}}
+
+/* Pantalla completa: se agranda la cabina entera, no un solo video. Así el video grande siempre es el
+   que suena. El que espera queda al lado, fuera de la vista y en pausa; en la mezcla a mano se ven los dos. */
+.solo-grande{display:none}
+.cabina:fullscreen{--barra:56px;display:block;position:relative;width:100%;height:100%;max-width:none;margin:0;padding:0;overflow:clip;background:var(--rojo)}
+.cabina:fullscreen :is(.ficha,.efectos,.mezclador){display:none}
+.cabina:fullscreen .plato{position:absolute;inset:0 0 var(--barra);display:flex;flex-direction:column;background:#000}
+.cabina:fullscreen .video{flex:1;aspect-ratio:auto;height:auto}
+.cabina:fullscreen[data-ve="0"] #plato2{left:100%;right:-100%}
+.cabina:fullscreen[data-ve="1"] #plato1{left:-100%;right:100%}
+.cabina:fullscreen[data-ve=los2] #plato1{right:50%}
+.cabina:fullscreen[data-ve=los2] #plato2{left:50%}
+/* Entradas y salidas: --o sigue al volumen de cada plato. Se apaga el video mismo; nunca se le pone algo encima. */
+.cabina:fullscreen .video{opacity:var(--o,1);scale:calc(.9 + .1*var(--o,1))}
+@media (orientation:landscape){body:is([data-modo=mezclando],[data-modo=sonando]) .cabina:fullscreen .plato{transition:left .7s ease,right .7s ease}}
+@media (orientation:portrait){
+  .cabina:fullscreen[data-ve=los2] #plato1{right:0;bottom:calc(50% + var(--barra)/2)}
+  .cabina:fullscreen[data-ve=los2] #plato2{left:0;top:calc(50% - var(--barra)/2)}
+}
+.cabina:fullscreen .mesa{position:absolute;inset:auto 0 0;height:var(--barra);display:flex;gap:16px;padding:0 18px}
+.cabina:fullscreen .mesa :is(#mezclar,#pausa,#salir){flex:none;width:auto;min-height:44px;margin:0;padding:0 14px;font-size:16px;align-self:center}
+.cabina:fullscreen .solo-grande{display:inline-flex}
+.cabina:fullscreen #aviso{display:block;flex:1;margin:0;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:679px){
+  .cabina:fullscreen{--barra:96px}
+  .cabina:fullscreen .mesa{flex-wrap:wrap;align-content:center;gap:4px 12px;padding:0 14px}
+  .cabina:fullscreen #salir{color:#fff}
+  .cabina:fullscreen #aviso{flex:1 0 100%;order:-1;text-align:center}
+  .cabina:fullscreen .mesa :is(#mezclar,#pausa,#salir){flex:1 1 auto;padding:0 6px;font-size:15px}
+}
+/* Con dos monitores: allá solo los videos, y en la laptop esta consola, que es otra ventana. */
+.cabina[data-sola]:fullscreen{--barra:0px}
+.consola #grande,.consola #aviso{display:none}
+body.consola:not([data-modo=portada])::before{background:linear-gradient(90deg,var(--a) 0 calc(50% - 7px),var(--amarillo) 0 calc(50% + 4px),var(--papel) 0 calc(50% + 7px),var(--b) 0)}
+.consola .cabina{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 26px}
+.consola .plato:nth-of-type(1){grid-column:1}
+.consola .plato:nth-of-type(2){grid-column:2}
+.consola .mesa{display:flex;flex-wrap:wrap;grid-row:2;grid-column:1/-1;gap:12px 22px;padding:10px 6px 8px}
+.consola .mesa .pintado:is(#mezclar,#pausa,#salir){display:inline-flex;width:auto;min-height:56px;margin:0;padding:0 20px;font-size:17px;align-self:center}
+.consola .mezclador{flex:1 1 320px;padding:0;font-size:30px}
+.consola .efectos{grid-row:3;grid-column:1/-1;width:min(640px,100%);margin:auto;padding:10px 8px;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+#grande{display:flex;align-items:center;gap:8px;min-height:44px;font-weight:600;white-space:nowrap}
+body[data-modo=portada] #grande{display:none}
+@media (max-width:679px){#grande{min-width:44px;justify-content:center}#grande span{display:none}}
 @media (max-width:385px){header{gap:10px;padding-inline:12px}h1{font-size:24px}.volumen{gap:5px}.volumen input{width:66px}.volumen svg{width:19px}}
 </style>
 </head>
 <body data-modo="portada">
 
 <header>
-  <h1>Pon Otra</h1>
+  <h1>Pon Otra <small>By Mundi</small></h1>
   <label class="volumen" id="cajaVolumen">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>
     <input type="range" id="volumen" min="0" max="100" value="100" aria-label="Volumen">
   </label>
+  <button id="grande" aria-label="Pantalla completa" title="Pantalla completa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg><span>Pantalla completa</span></button>
   <a class="ir" href="#ajustes">Ajustes</a>
 </header>
 
 <main id="pista">
   <section class="portada" aria-label="Para empezar">
     <div class="cartel">
-      <div class="rotulo" aria-hidden="true"><span>Pon</span> <span>Otra</span></div>
+      <div class="rotulo" aria-hidden="true"><span>Pon</span> <span>Otra</span><small>By Mundi</small></div>
       <p>Toca un ritmo o pide lo que quieras</p>
       <button id="retomar" hidden></button>
     </div>
@@ -318,6 +377,8 @@ body[data-modo=portada] .generos{display:none}
     <div class="mesa">
       <button class="pintado fuerte" id="mezclar">Mezclar ahora</button>
       <button class="pintado" id="pausa">Pausar</button>
+      <button class="pintado solo-grande" id="salir">Salir</button>
+      <p class="solo-grande" id="aviso" aria-hidden="true"></p>
       <div class="mezclador">
         <span aria-hidden="true">1</span>
         <input type="range" id="fader" min="0" max="1000" value="0" aria-label="Mezclador: del plato 1 al plato 2">
@@ -393,7 +454,7 @@ body[data-modo=portada] .generos{display:none}
         </div>
       </div>
 
-      <p class="nota">Pon Otra, versión <span id="version"></span>. Usa los servicios de la API de YouTube. <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">Términos de YouTube</a> y <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">privacidad de Google</a>. La clave y la fila se guardan solo en este navegador.</p>
+      <p class="nota">Pon Otra by Mundi, versión <span id="version"></span>. Usa los servicios de la API de YouTube. <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">Términos de YouTube</a> y <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">privacidad de Google</a>. La clave y la fila se guardan solo en este navegador.</p>
     </div>
     <img class="firma" src="data:image/webp;base64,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" width="373" height="134" alt="Mundi, Edmundo Morcillo">
   </section>
@@ -412,7 +473,7 @@ body[data-modo=portada] .generos{display:none}
 <script>
 'use strict';
 {
-const VERSION = 5;        // súbelo en cada entrega, junto con el historial de arriba
+const VERSION = 9;        // súbelo en cada entrega, junto con el historial de arriba
 
 /* ==================================================================
    1. MÚSICA DE ARRANQUE
@@ -518,7 +579,8 @@ const VARIADO = {k:'variado', n:'De todo', dicho:'de todo un poco', ritmo:'pop',
 /* ==================================================================
    2. UTILIDADES Y MEMORIA
    ================================================================== */
-const $ = s => document.querySelector(s);
+let consola = null;      // la ventana de la consola, cuando los videos están en otro monitor
+const $ = s => document.querySelector(s) || consola?.document.querySelector(s);
 const raiz = document.documentElement;
 const entre = (x, a, b) => Math.min(b, Math.max(a, x));
 const espera = ms => animar(ms, () => {}).fin;      // no se frena con la pestaña atrás
@@ -538,6 +600,7 @@ const guardarAjustes = () => memoria.guardar('ajustes', ajustes);
 const SIN_VOLUMEN = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const REGION = 'PA';
 const SALIDA = 9;        // segundos antes del final en que empieza el cambio
+const CABINA_GRANDE = !!document.fullscreenEnabled;   // el iPhone no deja: ahí queda el botón de YouTube
 const EN_FILA = 6;       // cuántos temas del ritmo se ven en la fila
 
 /* ==================================================================
@@ -550,9 +613,10 @@ let fila = [];           // lo que viene después del plato en espera
 let estilo = null;       // el ritmo que se está poniendo
 let recientes = memoria.leer('recientes', []);
 let fader = 0, oido = 0, cargandoEntrada = false, enMano = null;   // oido: por dónde va el volumen; fader: por dónde va el control
+let foco = 0;            // qué plato se ve en pantalla completa
 let agachado = 1, mezclaEnCurso = null, dictando = false, cuentaEstilos = 0;
 
-function ponerModo(m) { modo = m; document.body.dataset.modo = m; pintar(); }
+function ponerModo(m) { modo = m; document.body.dataset.modo = m; if (consola) consola.document.body.dataset.modo = m; pintar(); }
 
 /* ==================================================================
    4. RELOJ
@@ -765,7 +829,7 @@ function cargarYouTube() {
 
 class Plato {
   constructor(n) {
-    this.n = n; this.caja = $('#plato' + (n + 1)); this.yt = null; this.vive = false; this.creando = null;
+    this.n = n; this.caja = $('#plato' + (n + 1)); this.ficha = this.caja.querySelector('.ficha'); this.yt = null; this.vive = false; this.creando = null;
     this.tema = null; this.env = 1; this.estado = -2; this.fallo = null; this.ultimo = -1; this.sonoDesde = 0; this.avisa = null;
   }
   /* Deja un tema listo en el plato, sin que suene. */
@@ -778,7 +842,7 @@ class Plato {
         setTimeout(() => { if (!this.vive) mal(new Error('youtube')); }, 20000);
         this.yt = new YT.Player('video' + (this.n + 1), {
           width: '100%', height: '100%', videoId: primero,
-          playerVars: {playsinline: 1, rel: 0, origin: location.origin},
+          playerVars: {playsinline: 1, rel: 0, fs: CABINA_GRANDE ? 0 : 1, origin: location.origin},
           events: {
             onReady: () => { this.vive = true; ok(); },
             onStateChange: e => { this.estado = e.data; this.titular(); if (e.data === 1) this.sonoDesde ||= performance.now(); this.avisa?.(); alCambiarEstado(this, e.data); },
@@ -838,14 +902,30 @@ function aplicarVolumen() {
   const m = ajustes.volumen / 100 * agachado;
   platos[0].poner(Math.cos(oido * Math.PI / 2) * platos[0].env * m);
   platos[1].poner(Math.sin(oido * Math.PI / 2) * platos[1].env * m);
+  fundir();
 }
 function moverFader(v) {
-  fader = entre(v, 0, 1); if (!cargandoEntrada) oido = fader; raiz.style.setProperty('--f', fader.toFixed(4)); $('#fader').value = Math.round(fader * 1000); aplicarVolumen();
+  fader = entre(v, 0, 1); if (!cargandoEntrada) oido = fader; raiz.style.setProperty('--f', fader.toFixed(4)); consola?.document.documentElement.style.setProperty('--f', fader.toFixed(4)); $('#fader').value = Math.round(fader * 1000); aplicarVolumen();
 }
 function agachar(a, ms) { const de = agachado; animar(ms, k => { agachado = de + (a - de) * k; aplicarVolumen(); }); }
 
+/* En pantalla completa: el que suena, o los dos mientras se mezcla a mano. */
+function pintarFoco() { $('.cabina').dataset.ve = modo === 'mezclando' ? 'los2' : modo === 'cambiando' ? foco : vivo; fundir(); }
+/* Cuánto se ve cada video en grande: aparece y se apaga junto con su volumen. El que entra nunca arranca invisible. */
+function fundir() {
+  for (const p of platos) {
+    const v = p.n === vivo;
+    const o = modo === 'mezclando' ? (p.n ? Math.sin : Math.cos)(fader * Math.PI / 2) : modo === 'cambiando' ? p.env : +v;
+    p.caja.style.setProperty('--o', (modo === 'mezclando' || modo === 'cambiando') && !v ? Math.max(.12, o).toFixed(3) : o.toFixed(3));
+  }
+}
+
 /* YouTube pide que el video esté a la vista cuando arranca solo. */
 async function aLaVista(p) {
+  const g = document.fullscreenElement;
+  if (g && g !== $('.cabina') && !p.caja.contains(g)) await document.exitFullscreen().catch(() => {});      // el otro video estaba agrandado solo
+  foco = p.n; pintarFoco();
+  if (document.fullscreenElement === $('.cabina')) return espera(modo === 'mezclando' ? 760 : 60);      // en la mezcla, primero termina de entrar
   const v = p.caja.querySelector('.video').getBoundingClientRect(), z = $('#pista').getBoundingClientRect();
   if (Math.min(v.bottom, z.bottom) - Math.max(v.top, z.top) < v.height * .6) { p.caja.querySelector('.video').scrollIntoView({block: 'nearest', behavior: 'instant'}); await espera(60); }
 }
@@ -897,7 +977,7 @@ async function cambiar() {
   if (modo !== 'sonando') return;
   const sale = suena(), entra = sigue();
   if (!hayMas()) { if (sale.estado === 0) terminar(); return; }      // no hay nada más: que termine tranquila
-  ponerModo('cambiando');
+  foco = vivo; ponerModo('cambiando');
   if (!await preparar().catch(() => null)) return sale.estado === 0 ? terminar() : ponerModo('sonando');
   const b = fx.puente(ajustes.cambio, ritmoDe(entra.tema));
   if (sale.estado !== 0) { await animar(b.bajada, k => { sale.env = Math.cos(k * Math.PI / 2); aplicarVolumen(); }).fin; await sale.callar(); }
@@ -905,7 +985,7 @@ async function cambiar() {
   entra.env = 0; await aLaVista(entra);
   let r = await lograrQueSuene(entra);
   if (r === 'bloqueado') {                                  // el otro plato ya tenía permiso: sigue en ese
-    const tema = entra.tema; entra.tema = null; await sale.montar(tema); sale.env = 0; r = await lograrQueSuene(sale);
+    const tema = entra.tema; entra.tema = null; await sale.montar(tema); sale.env = 0; await aLaVista(sale); r = await lograrQueSuene(sale);
     if (r === 'suena') { await b.cerrar(); const x = fader; animar(400, k => moverFader(x + (sale.n - x) * k)); await animar(b.subida, k => { sale.env = k; aplicarVolumen(); }).fin; empezoASonar(); preparar(); return; }
   }
   if (r !== 'suena') { fx.compas = null; fx.olaViva?.(1); fx.olaViva = null; sale.env = entra.env = 1; return terminar(); }
@@ -973,10 +1053,11 @@ function alFallar(p) {
 
 /* Cuatro veces por segundo: tiempos en pantalla y el momento de cambiar. */
 function vigilar() {
+  if (consola?.closed) cerrarConsola();
   const p = suena(); if (modo === 'portada' || !p.tema) return;
   const t = p.t, d = p.dur;
   p.caja.querySelector('.avance i').style.width = d ? entre(t / d * 100, 0, 100) + '%' : 0;
-  if (modo !== 'arrancando') p.caja.querySelector('.tiempo').textContent = reloj4(t) + (d ? ' / ' + reloj4(d) : '');
+  if (modo !== 'arrancando') p.ficha.querySelector('.tiempo').textContent = reloj4(t) + (d ? ' / ' + reloj4(d) : '');
   if (modo === 'sonando' && d && performance.now() - p.sonoDesde > 4000) {
     let fin = d - SALIDA; if (+ajustes.largo) fin = Math.min(fin, +ajustes.largo);
     if (t >= fin && p.estado === 1) cambiar();
@@ -1348,19 +1429,20 @@ if (Oido) {
 /* ==================================================================
    11. PANTALLA
    ================================================================== */
-function decir(s, mal) { const d = $('#dj'); d.textContent = s; d.classList.toggle('mal', !!mal); }
+function decir(s, mal) { const d = $('#dj'); d.textContent = s; d.classList.toggle('mal', !!mal); $('#aviso').textContent = s; }
 const ICONO = {arriba: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14M12 20V9M7 13l5-5 5 5"/></svg>', quitar: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>'};
 function boton(icono, nombre, f) { const b = document.createElement('button'); b.innerHTML = ICONO[icono]; b.ariaLabel = b.title = nombre; b.onclick = f; return b; }
 
 function pintar() {
   const mix = modo === 'mezclando' || modo === 'cambiando', hay = hayMas();
   platos.forEach((p, i) => {
-    const v = i === vivo; p.caja.classList.toggle('vivo', v);
-    p.caja.querySelector('.rol').textContent = !p.tema ? '' : v ? (modo === 'pausado' ? 'Pausa' : modo === 'terminado' ? 'Fin' : mix ? 'Sale' : 'Suena') : mix ? 'Entra' : 'Sigue';
-    p.caja.querySelector('.tema').textContent = p.tema?.t || (v ? '' : 'Aquí espera la próxima');
-    p.caja.querySelector('.artista').textContent = p.tema?.a || '';
-    if (!v) { const z = p.caja.querySelector('.tiempo'); z.textContent = ''; if (p.tema && (modo === 'sonando' || modo === 'pausado')) { const b = document.createElement('button'); b.textContent = 'Cambiar'; b.ariaLabel = 'Poner otra en vez de ' + p.tema.t; b.onclick = cambiarEspera; z.append(b); } }
+    const v = i === vivo; p.caja.classList.toggle('vivo', v); p.ficha.parentNode.classList.toggle('vivo', v);
+    p.ficha.querySelector('.rol').textContent = !p.tema ? '' : v ? (modo === 'pausado' ? 'Pausa' : modo === 'terminado' ? 'Fin' : mix ? 'Sale' : 'Suena') : mix ? 'Entra' : 'Sigue';
+    p.ficha.querySelector('.tema').textContent = p.tema?.t || (v ? '' : 'Aquí espera la próxima');
+    p.ficha.querySelector('.artista').textContent = p.tema?.a || '';
+    if (!v) { const z = p.ficha.querySelector('.tiempo'); z.textContent = ''; if (p.tema && (modo === 'sonando' || modo === 'pausado')) { const b = document.createElement('button'); b.textContent = 'Cambiar'; b.ariaLabel = 'Poner otra en vez de ' + p.tema.t; b.onclick = cambiarEspera; z.append(b); } }
   });
+  pintarFoco();
   const m = $('#mezclar'); m.textContent = modo === 'mezclando' ? 'Mezclando…' : modo === 'cambiando' ? 'Cambiando…' : 'Mezclar ahora'; m.disabled = modo !== 'sonando' || !hay;
   const z = $('#pausa'); z.textContent = modo === 'pausado' || modo === 'terminado' ? 'Seguir' : 'Pausar'; z.disabled = modo === 'arrancando' || modo === 'cambiando' || (modo === 'terminado' && !hay);
   $('#fader').disabled = !(modo === 'sonando' || modo === 'mezclando') || !hay;
@@ -1373,7 +1455,7 @@ function pintar() {
   }));
   $('#filaVacia').hidden = fila.length > 0;
   $('meta[name=theme-color]').content = vivo && modo !== 'portada' ? '#5E0D18' : '#C8102E';
-  const c = suena().tema; document.title = c && modo !== 'portada' ? `${c.t}, ${c.a} | Pon Otra` : 'Pon Otra';
+  const c = suena().tema; document.title = c && modo !== 'portada' ? `${c.t}, ${c.a} | Pon Otra by Mundi` : 'Pon Otra by Mundi';
 }
 
 let candado = null;
@@ -1391,6 +1473,53 @@ for (const g of [...GENEROS, VARIADO]) {
 $('#pedido').onsubmit = e => { e.preventDefault(); const i = $('#texto'), v = i.value; i.value = ''; if (matchMedia('(pointer:coarse)').matches) i.blur(); pedir(v); };
 $('#mezclar').onclick = () => mezclar();
 $('#pausa').onclick = pausar;
+$('#grande').hidden = !CABINA_GRANDE;
+$('#grande').onclick = async () => {
+  /* Con un monitor extendido, el navegador pide permiso una vez para saber dónde está. */
+  let laptop, monitor, permiso = true;
+  if (screen.isExtended && window.getScreenDetails) try {
+    const d = await getScreenDetails(), externa = s => !s.isInternal;
+    laptop = d.screens.find(s => s.isInternal) || d.currentScreen;
+    monitor = d.screens.find(s => s !== laptop && externa(s)) || d.screens.find(s => s !== laptop);
+  } catch { permiso = false; }
+  try { await $('.cabina').requestFullscreen(monitor ? {screen: monitor} : {navigationUI: 'hide'}); }
+  catch { return decir(monitor ? 'Ya encontré el otro monitor. Toca Pantalla completa otra vez.' : 'El navegador no dejó abrir la pantalla completa. Tócala otra vez.', true); }
+  if (monitor) {
+    const w = window.open('', '_blank', `popup,left=${laptop.availLeft},top=${laptop.availTop},width=${laptop.availWidth},height=${laptop.availHeight}`);
+    return w ? abrirConsola(w) : decir('El navegador bloqueó la consola. Permite las ventanas emergentes de esta página.', true);
+  }
+  if (!permiso) decir('Para usar el otro monitor, dale permiso a la página para administrar ventanas.', true);
+  screen.orientation?.lock?.('landscape').catch(() => {});      // en el celular, acostada; la computadora no lo usa
+};
+$('#salir').onclick = () => document.exitFullscreen().catch(() => {});
+
+/* LA CONSOLA: los videos no se pueden pasar de ventana sin reiniciarlos, así que se quedan donde están
+   y lo que se muda son los controles. Al cerrarla, cada cosa vuelve a su hueco. */
+let huecos = [];
+function abrirConsola(w) {
+  const d = w.document, crear = (q, clase) => { const e = d.createElement(q); e.className = clase || ''; return e; };
+  const mudar = (n, a) => { const h = document.createComment(''); n.before(h); huecos.push([h, n]); a.append(n); };
+  d.title = 'Consola | Pon Otra by Mundi'; d.documentElement.lang = 'es';
+  for (const n of document.querySelectorAll('link[rel=stylesheet],style')) d.head.append(d.importNode(n, true));
+  d.body.className = 'consola'; d.body.dataset.modo = modo; d.documentElement.style.setProperty('--f', fader.toFixed(4));
+  const zona = crear('main'), cabina = crear('section', 'cabina'), lados = platos.map(() => crear('article', 'plato'));
+  const partes = ['header', '.mesa', '.efectos', '.fila', '#ajustes', 'footer'].map(q => document.querySelector(q));
+  mudar(partes[0], d.body); d.body.append(zona); zona.append(cabina); cabina.append(...lados);
+  platos.forEach((p, i) => mudar(p.ficha, lados[i]));
+  mudar(partes[1], cabina); mudar(partes[2], cabina); mudar(partes[3], zona); mudar(partes[4], zona); mudar(partes[5], d.body);
+  consola = w; $('.cabina').dataset.sola = ''; $('#salir').textContent = 'Cerrar pantalla';
+  d.addEventListener('click', e => { const a = e.target.closest?.('a[href^="#"]'); if (a) { e.preventDefault(); d.querySelector(a.getAttribute('href')).scrollIntoView(); } });
+  w.addEventListener('keydown', atajos); w.addEventListener('pagehide', cerrarConsola);
+  pintar(); decir('Los videos están en el otro monitor. Pide y mezcla desde aquí.');
+}
+function cerrarConsola() {
+  if (!consola) return;
+  const w = consola; consola = null;
+  for (const [h, n] of huecos) h.replaceWith(n);
+  huecos = []; delete $('.cabina').dataset.sola; $('#salir').textContent = 'Salir'; pintar(); w.close();
+}
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) cerrarConsola(); });
+addEventListener('pagehide', () => consola?.close());
 for (const b of document.querySelectorAll('[data-efecto]')) b.onclick = () => {
   fx.iniciar(); if (!fx.ctx) return; const d = fx[b.dataset.efecto](fx.ctx.currentTime + .02);
   if (modo === 'sonando' || modo === 'mezclando') { agachar(.55, 90); setTimeout(() => agachar(1, 350), d * 1000); }
@@ -1443,10 +1572,11 @@ $('#formClave').onsubmit = async e => {
 $('#quitarClave').onclick = () => { ajustes.clave = ''; guardarAjustes(); pintarClave(); };
 pintarClave();
 
-addEventListener('keydown', e => {
-  if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(document.activeElement?.tagName)) return;
+function atajos(e) {
+  if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(e.target.tagName)) return;
   if (e.key === '/') { e.preventDefault(); $('#texto').focus(); } else if (e.key === 'm') mezclar(); else if (e.key === ' ') { e.preventDefault(); pausar(); }
-});
+}
+addEventListener('keydown', atajos);
 
 /* ==================================================================
    13. AL ABRIR

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-PRUEBAS DE PON OTRA, con un YouTube simulado.
+PRUEBAS DE PON OTRA BY MUNDI, con un YouTube simulado.
 
 Uso (guarda este archivo como pruebas.py):
-    python3 pruebas.py pon-otra-v5.html          muestra solo lo que falla y el total
-    python3 pruebas.py pon-otra-v5.html -v       muestra todo
-    python3 pruebas.py pon-otra-v5.html 3 7      corre solo esas partes
+    python3 pruebas.py pon-otra-v9.html          muestra solo lo que falla y el total
+    python3 pruebas.py pon-otra-v9.html -v       muestra todo
+    python3 pruebas.py pon-otra-v9.html 3 7      corre solo esas partes
 
 Junto al HTML deben estar manifest.webmanifest, la carpeta icons y netlify.toml.
 Necesita Python con playwright y un Chrome o Chromium. No usa internet.
@@ -26,7 +26,7 @@ YT = r"""
     constructor(id, o) {
       const el = document.getElementById(id), d = document.createElement('div');
       d.id = id; d.style.cssText = 'position:absolute;inset:0;background:#223'; el.replaceWith(d);
-      this.d = d; this.e = o.events || {}; this.v = 100; this.m = false; this.s = -1; this.base = 0; this.vid = o.videoId; this.oyo = false; this.n = R.j.push(this) - 1;
+      this.d = d; this.e = o.events || {}; this.v = 100; this.m = false; this.s = -1; this.base = 0; this.vid = o.videoId; this.oyo = false; this.fs = o.playerVars?.fs; this.n = R.j.push(this) - 1;
       setTimeout(() => this.e.onReady?.({target: this}), 250);
       setInterval(() => { if (this.s === 1 && this.getCurrentTime() >= cfg.dur) { this.base = cfg.dur; this.pon(0); } }, 100);
     }
@@ -92,9 +92,10 @@ def abrir_navegador(p):
 CARPETA = Path('.')      # donde está el HTML que se prueba, con el manifest y los íconos al lado
 TIPOS = {'.webmanifest': 'application/manifest+json', '.png': 'image/png'}
 class Caso:
-    def __init__(s, nav, html, w=1280, h=720, cel=False, cfg=None, api=None, ajustes=None):
+    def __init__(s, nav, html, w=1280, h=720, cel=False, cfg=None, api=None, ajustes=None, sin_grande=False):
         s.c = nav.new_context(viewport={'width': w, 'height': h}, has_touch=cel, is_mobile=cel, locale='es-PA', timezone_id='America/Panama'); s.g = s.c.new_page(); s.err = []
         s.g.on('pageerror', lambda e: s.err.append(str(e)))
+        if sin_grande: s.g.add_init_script("Object.defineProperty(Document.prototype,'fullscreenEnabled',{get:()=>false})")
         if cfg: s.g.add_init_script('window.__cfg=' + json.dumps(cfg))
         if ajustes: s.g.add_init_script(f"localStorage.getItem('ponotra.ajustes')||localStorage.setItem('ponotra.ajustes',{json.dumps(json.dumps(ajustes))})")
         def ruta(r):
@@ -216,17 +217,32 @@ def p10(C, ver):
     c = C(w=360, h=640, cel=True); c.ritmo('Salsa'); r = c.js("""()=>{const L=s=>{const m=s.match(/[\\d.]+/g).slice(0,3).map(x=>{x/=255;return x<=.03928?x/12.92:((x+.055)/1.055)**2.4});return .2126*m[0]+.7152*m[1]+.0722*m[2]};return ['#mezclar','#pausa'].map(q=>{const e=document.querySelector(q),a=L(getComputedStyle(e).color),b=L(getComputedStyle(e,'::before').backgroundColor);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)})}"""); ver('los botones de la mesa amarilla se leen bien', min(r) > 4.5, r)
     c.js("document.querySelector('.mesa').scrollIntoView({behavior:'instant',block:'center'})"); c.g.click('#mezclar'); c.hasta('mezclando'); ver('y mezclan', True); c.cerrar(ver)
     c = C(); c.esperar(500); m = c.js("""async()=>{const m=await (await fetch(document.querySelector('link[rel=manifest]').href)).json(),r=[];for(const i of m.icons){const im=new Image();im.src=i.src;await im.decode();const c=document.createElement('canvas');c.width=c.height=im.width;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(im,0,0);const d=x.getImageData(0,0,c.width,c.height).data;let lejos=0,am=0;const n=c.width;for(let y=0;y<n*.6;y++)for(let q=0;q<n;q++){const p=(y*n+q)*4;if(d[p]>240&&d[p+1]>190&&d[p+2]<40){am++;lejos=Math.max(lejos,Math.hypot(q-n/2,y-n/2)/n)}}r.push([im.width+'x'+im.height===i.sizes,i.purpose,am/n/n,lejos,d[3]])}return {n:m.name,d:m.display,r,apple:new URL(document.querySelector('link[rel=apple-touch-icon]').href).pathname}}""")
-    ver('se puede instalar, con ícono de 192 y 512', m['n'] == 'Pon Otra' and m['d'] == 'standalone' and m['apple'] == '/icons/icon-192.png' and len(m['r']) == 3 and all(x[0] and x[4] == 255 and x[2] > .05 for x in m['r']), m)
+    ver('se puede instalar, con ícono de 192 y 512', m['n'] == 'Pon Otra by Mundi' and m['d'] == 'standalone' and m['apple'] == '/icons/icon-192.png' and len(m['r']) == 4 and all(x[0] and x[4] == 255 and x[2] > .05 for x in m['r']), m)
     ver('en Android el recorte en círculo no corta la palabra', all(x[3] <= .4 for x in m['r'] if x[1] == 'maskable'), m); c.cerrar(ver)
+
+def p13(C, ver):
+    "By Mundi en la portada"
+    for n, w, h, cel in [('celular chico', 360, 640, 1), ('celular', 390, 844, 1), ('celular acostado', 844, 390, 1), ('tableta', 800, 1180, 1), ('laptop', 1280, 720, 0), ('tele', 1920, 1080, 0)]:
+        c = C(w=w, h=h, cel=bool(cel)); r = c.js("""()=>{const q=s=>document.querySelector(s).getBoundingClientRect(),m=q('.rotulo small'),o=q('.rotulo span:nth-of-type(2)'),p=q('.cartel p'),z=q('.cartel');return {t:document.querySelector('.rotulo small').textContent,alto:parseFloat(getComputedStyle(document.querySelector('.rotulo small')).fontSize),bajo:m.top+m.height/2>o.top+o.height/2,derecha:m.left+m.width/2>o.left+o.width/2,pisa:!(m.right<=p.left||m.left>=p.right||m.bottom<=p.top+2||m.top>=p.bottom),cabe:m.left>=0&&m.right<=innerWidth&&m.bottom<=z.bottom}}""")
+        ver(n + ': «By Mundi» va abajo a la derecha de «Otra», se lee y no pisa nada', r['t'] == 'By Mundi' and r['alto'] >= 16 and r['bajo'] and r['derecha'] and r['cabe'] and not r['pisa'], r)
+        ver(n + ': la pestaña dice el nombre completo', c.g.title() == 'Pon Otra by Mundi', c.g.title()); c.ritmo('Salsa')
+        r = c.js("""()=>{const q=s=>document.querySelector(s).getBoundingClientRect(),h=q('h1'),s=q('h1 small'),v=q('#cajaVolumen'),e=q('header'),f=getComputedStyle(document.querySelector('h1 small'));return {t:document.querySelector('h1').textContent,letra:parseFloat(f.fontSize),cabe:h.left>=0&&h.right<=v.left&&s.bottom<=e.bottom&&q('.ir').right<=innerWidth}}""")
+        ver(n + ': la cabina dice «Pon Otra By Mundi» y cabe', r['t'] == 'Pon Otra By Mundi' and r['letra'] >= 14 and r['cabe'], r); ver(n + ': y la pestaña también, mientras suena', c.g.title().endswith('| Pon Otra by Mundi'), c.g.title())
+        ver(n + ': no queda ningún «Pon Otra» sin «By Mundi»', c.js("()=>{const x=document.body.cloneNode(true);x.querySelectorAll('script').forEach(e=>e.remove());return !/pon\\s+otra(?!\\s*by mundi)/i.test(x.textContent)}")); c.cerrar(ver)
 
 def p11(C, ver):
     "Instalación como app"
-    archivos = ['manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png']
+    archivos = ['manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-432.png', 'icons/entrada-768.png']
     for a in archivos: ver(a + ' existe', (CARPETA / a).is_file())
     m = json.loads((CARPETA / 'manifest.webmanifest').read_text('utf-8'))
-    pide = {'name': 'Pon Otra', 'short_name': 'Pon Otra', 'lang': 'es', 'id': '/', 'start_url': '/', 'scope': '/', 'display': 'standalone', 'background_color': '#C8102E', 'theme_color': '#C8102E'}
+    pide = {'name': 'Pon Otra by Mundi', 'short_name': 'Pon Otra by Mundi', 'lang': 'es', 'id': '/', 'start_url': '/', 'scope': '/', 'display': 'standalone', 'background_color': '#C8102E', 'theme_color': '#C8102E'}
     ver('el manifest trae los datos de la app', {k: m.get(k) for k in pide} == pide, m)
-    ver('y apunta a los tres íconos', sorted((i['src'], i['purpose']) for i in m['icons']) == [('/icons/icon-192.png', 'any'), ('/icons/icon-512.png', 'any'), ('/icons/maskable-512.png', 'maskable')], m['icons'])
+    ver('y apunta a los tres íconos y a la imagen de entrada', sorted((i['src'], i['purpose']) for i in m['icons']) == [('/icons/entrada-768.png', 'maskable'), ('/icons/icon-192.png', 'any'), ('/icons/icon-512.png', 'any'), ('/icons/maskable-432.png', 'maskable')], m['icons'])
+    # Así elige Chrome en Android: la imagen que se deja recortar más chica que alcance; si ninguna alcanza, la más grande.
+    # El ícono pide 108 dp y la pantalla de entrada 192 dp (de memoria, del código de Chrome); dp x densidad = px.
+    rec = {int(i['sizes'].split('x')[0]): i['src'] for i in m['icons'] if i['purpose'] == 'maskable'}; elige = lambda px: rec[min([t for t in rec if t >= px] or [max(rec)])]
+    ver('el ícono del celular sigue siendo «Otra» en todas las densidades', all(elige(108 * d) == '/icons/maskable-432.png' for d in (1.5, 2, 2.625, 2.8125, 3, 3.5, 4)))
+    ver('la pantalla de entrada usa «Pon Otra by Mundi»', all(elige(192 * d) == '/icons/entrada-768.png' for d in (2.625, 2.8125, 3, 3.5, 4)))
     c = C(); r = c.js("""async()=>{const r={};for(const n of ['manifest','icon','apple-touch-icon']){const u=document.querySelector(`link[rel=${n}]`).href;r[n]=[new URL(u).pathname,(await fetch(u)).status]}return r}""")
     ver('la página enlaza archivos que sí abren', r == {'manifest': ['/manifest.webmanifest', 200], 'icon': ['/icons/icon-192.png', 200], 'apple-touch-icon': ['/icons/icon-192.png', 200]}, r)
     e = c.c.new_cdp_session(c.g).send('Page.getInstallabilityErrors')['installabilityErrors']; e = [x['errorId'] for x in e if x['errorId'] not in ('in-incognito', 'not-from-secure-origin')]      # propios de esta prueba: ventana privada y dirección simulada
@@ -259,16 +275,70 @@ def p12(C, ver):
         dictar(700, **g); ver(f'sin pedido, siempre avisa: {g or "silencio"}', d in c.dice() and c.modo() == 'sonando', c.dice())
     c.js("()=>window.__guion={r:[['pon la bilirrubina'],['pon la',' bilirrubina']]}"); c.g.click('#mic'); c.esperar(1000); ver('en la computadora, los trozos se unen', 'La Bilirrubina' in c.dice() or 'la bilirrubina' in c.dice().lower(), c.dice()); c.cerrar(ver)
 
+def p14(C, ver):
+    "Pantalla completa"
+    VE = """()=>{const W=innerWidth,H=innerHeight,m=document.querySelector('.mesa').getBoundingClientRect();return {fs:document.fullscreenElement?.className||'',W,H,barra:Math.round(m.height),v:[...document.querySelectorAll('.video')].map(v=>{const b=v.getBoundingClientRect();let t=0;
+      for(let i=1;i<10;i++)for(let j=1;j<10;j++){const x=b.left+b.width*i/10,y=b.top+b.height*j/10;if(x<0||x>=W||y<0||y>=H)continue;const e=document.elementFromPoint(x,y);if(!v.contains(e))t++}
+      return {w:Math.round(b.width),h:Math.round(b.height),ve:Math.round(100*Math.max(0,Math.min(b.right,W)-Math.max(b.left,0))*Math.max(0,Math.min(b.bottom,H)-Math.max(b.top,0))/(b.width*b.height)),tapa:t}}),
+      bot:[...document.querySelectorAll('#mezclar,#pausa,#salir')].map(b=>{const k=b.getBoundingClientRect();return k.height>=44&&k.left>=0&&k.right<=W&&k.bottom<=H&&b.contains(document.elementFromPoint(k.left+k.width/2,k.top+k.height/2))})}}"""
+    # Anota, en cada arranque y mientras suena, si el video que suena es el que se ve
+    MIRA = """()=>{window.__mal=[];setInterval(()=>{if(!document.fullscreenElement)return;const s=__yt.j.filter(j=>j.s===1);for(const j of s){const b=document.querySelector('#plato'+(j.n+1)+' .video').getBoundingClientRect();if(b.left<-1||b.right>innerWidth+1||b.top<-1||b.bottom>innerHeight+1)__mal.push([Math.round(performance.now()),j.n,document.body.dataset.modo])}},40)}"""
+    ve = lambda r: [x['ve'] for x in r['v']]
+    for n, w, h, cel in [('celular chico', 360, 640, 1), ('celular acostado', 844, 390, 1), ('laptop', 1280, 620, 0), ('tele', 1920, 1080, 0)]:
+        c = C(w=w, h=h, cel=bool(cel), cfg={'dur': 16}, ajustes={'mezcla': 3}); ver(n + ': en la portada no sale el botón', not c.g.is_visible('#grande')); c.ritmo('Salsa'); c.js(MIRA); a = c.plato(1)['tema']; k = len(c.eventos())
+        c.g.click('#grande'); c.esperar(400); r = c.js(VE); ver(n + ': se ve grande el que suena', r['fs'] == 'cabina' and ve(r) == [100, 0] and r['v'][0]['w'] == r['W'] and r['v'][0]['h'] >= r['H'] - r['barra'] - 6, r)
+        ver(n + ': abrirla no toca la canción', c.modo() == 'sonando' and len(c.eventos()) == k and c.plato(1)['tema'] == a); ver(n + ': los botones caben', all(r['bot']), r['bot'])
+        ver(n + ': «Salir» se lee', c.js("getComputedStyle(document.querySelector('#salir')).color") == 'rgb(255, 255, 255)')
+        s = c.plato(2)['tema']; c.hasta('cambiando'); c.hasta('sonando'); c.esperar(300); r2 = c.js(VE); ver(n + ': al cambiar sola, se ve la nueva', ve(r2) == [0, 100] and c.plato(2) == {**c.plato(2), 'tema': s, 'rol': 'Suena'} and r2['fs'] == 'cabina', r2)
+        c.g.click('#mezclar'); c.hasta('mezclando'); c.esperar(900); r3 = c.js(VE); ver(n + ': en la mezcla a mano se ven los dos', ve(r3) == [100, 100], r3); c.hasta('sonando'); c.esperar(900); r4 = c.js(VE); ver(n + ': y al final queda la que entró', ve(r4) == [100, 0], r4)
+        ver(n + ': siempre 200 px o más y sin nada encima', all(x['w'] >= 200 and x['h'] >= 200 and x['tapa'] == 0 for q in (r, r2, r3, r4) for x in q['v']), [r3['v'], r4['v']])
+        ver(n + ': nunca suena un video que no se ve', c.js('__mal') == [], c.js('__mal')[:4]); t = c.plato(1)['tema']; c.g.click('#salir'); c.esperar(300); ver(n + ': al salir vuelve la cabina y sigue la canción', c.js('!document.fullscreenElement') and c.modo() == 'sonando' and c.plato(1)['tema'] == t and c.g.is_visible('#texto')); c.cerrar(ver)
+    # Desvanecimiento: cada 30 ms, cuánto se ve cada video, si suena y si se pisan
+    OP = "()=>{window.__op=[];setInterval(()=>{const v=[...document.querySelectorAll('.video')],b=v.map(x=>x.getBoundingClientRect());__op.push([document.body.dataset.modo,...v.map(x=>+getComputedStyle(x).opacity),...__yt.j.map(j=>j.s),Math.max(0,Math.min(b[0].right,b[1].right)-Math.max(b[0].left,b[1].left)),Math.min(b[0].width,b[1].width,b[0].height,b[1].height)])},30)}"
+    c = C(cfg={'dur': 18, 'latencia': 200}, ajustes={'mezcla': 3}); c.ritmo('Salsa'); c.g.click('#grande'); c.esperar(300); c.js(OP); c.g.click('#mezclar'); c.hasta('mezclando'); c.hasta('sonando'); c.esperar(900); o = [x for x in c.js('__op') if x[0] == 'mezclando']; q = [x[1] for x in o]
+    ver('en la mezcla a mano, uno se apaga y el otro aparece poco a poco', q[0] > .95 and q[-1] < .1 and o[-1][2] > .95 and len({round(y, 1) for y in q}) >= 8 and all(a >= b - .01 for a, b in zip(q, q[1:])), q[::12]); ver('durante la mezcla los dos nunca se pisan ni bajan de 200 px', all(x[5] < 1 and x[6] >= 200 for x in c.js('__op')), max(x[5] for x in c.js('__op')))
+    c.js('__op.length=0'); c.hasta('cambiando'); c.hasta('sonando'); c.esperar(200); o = [x for x in c.js('__op') if x[0] == 'cambiando']; ver('al cambiar sola, la que sale se apaga y la nueva aparece', min(x[2] for x in o if x[4] == 1) < .2 and len({round(x[2], 1) for x in o if x[4] == 1}) >= 6 and c.js('__op').pop()[1] == 1, [x[1:5] for x in o][::10]); ver('la que arranca nunca está invisible', min([x[1] for x in o if x[3] == 1] or [0]) >= .1); c.cerrar(ver)
+    c = C(cfg={'dur': 16, 'bloquear': 1}); c.ritmo('Salsa'); c.js(MIRA); c.g.click('#grande'); c.hasta('cambiando'); c.hasta('sonando'); c.esperar(200); ver('si el navegador bloquea un plato, se ve el que quedó sonando', ve(c.js(VE)) == [100, 0] and c.js('__mal') == [], c.js('__mal')[:4]); c.cerrar(ver)
+    c = C(cfg={'dur': 16}); c.ritmo('Salsa'); ver('el botón de YouTube, que agranda un solo video, ya no sale', c.js('__yt.j.every(j=>j.fs===0)')); c.js("document.querySelector('#plato1 .video').requestFullscreen()"); c.hasta('cambiando'); c.hasta('sonando'); ver('si aun así un video quedó agrandado solo, al cambiar vuelve la cabina', c.js('!document.fullscreenElement')); c.cerrar(ver)
+    c = C(sin_grande=True); c.ritmo('Salsa'); ver('en el iPhone queda el botón de YouTube', not c.g.is_visible('#grande') and c.js('__yt.j.every(j=>j.fs===1)')); c.cerrar(ver)
+
+def p15(C, ver):
+    "Dos monitores: videos allá, consola aquí"
+    # Dos pantallas de mentira: la de la laptop y un monitor extendido. Lo demás (ventana, pantalla completa) es de verdad.
+    DOS = """(()=>{const L={isInternal:true,availLeft:0,availTop:0,availWidth:1280,availHeight:680},M={isInternal:false,availLeft:1280,availTop:0,availWidth:1920,availHeight:1080};
+      Object.defineProperty(Screen.prototype,'isExtended',{get:()=>true});window.getScreenDetails=async()=>{if(window.__niega)throw new DOMException('no','NotAllowedError');return {screens:[L,M],currentScreen:L}};
+      const f=Element.prototype.requestFullscreen;Element.prototype.requestFullscreen=function(o){window.__a=o?.screen===M?'monitor':'aqui';return f.call(this)}})()"""
+    def abrir(**k):
+        c = C(**k); c.g.add_init_script(DOS); c.g.reload(); c.esperar(300); c.ritmo('Salsa'); return c
+    def consola(c):
+        with c.c.expect_page() as e: c.g.click('#grande')
+        w = e.value; w.on('pageerror', lambda x: c.err.append(str(x))); w.set_viewport_size({'width': 1280, 'height': 640}); c.esperar(500); return w
+    c = abrir(cfg={'dur': 30}, ajustes={'mezcla': 3}); a = c.plato(1)['tema']; k = len(c.eventos()); w = consola(c); t = lambda q: w.inner_text(q)
+    ver('los videos van al monitor y la canción no se toca', c.js('__a') == 'monitor' and c.js('document.fullscreenElement.className') == 'cabina' and len(c.eventos()) == k and c.modo() == 'sonando' and c.js('__yt.j.length') == 2)
+    r = c.js("()=>{const b=document.querySelector('#plato1 .video').getBoundingClientRect();return [b.left,b.top,b.width,innerWidth,b.height,innerHeight]}"); ver('allá solo se ve el video, sin botones', r[0] == r[1] == 0 and r[2] == r[3] and r[5] - r[4] <= 6 and not c.g.is_visible('#mezclar') and not c.g.is_visible('#texto'), r)
+    ver('en la consola está todo', all(w.is_visible(q) for q in ('#mezclar', '#pausa', '#fader', '#volumen', '#texto', '#pedir', '#fila li', '[data-efecto=corneta]', '#salir')) and a in t('.consola .cabina') and not w.is_visible('#grande'))
+    r = w.evaluate("()=>[document.documentElement.scrollWidth<=innerWidth,...['#mezclar','#pausa','#fader','#salir','#texto','.ir'].map(q=>{const e=document.querySelector(q),b=e.getBoundingClientRect();return b.left>=0&&b.right<=innerWidth&&b.top>=0&&b.bottom<=innerHeight&&e.contains(document.elementFromPoint(b.left+b.width/2,b.top+b.height/2))})]"); ver('todo cabe y se puede tocar', all(r), r)
+    w.fill('#texto', 'Despacito'); w.press('#texto', 'Enter'); c.esperar(400); ver('pedir desde la consola pone la próxima sin cortar', 'Despacito' in t('.consola .cabina') and 'es la próxima' in t('#dj') and c.js('__yt.j[0].s') == 1 and c.modo() == 'sonando', t('#dj'))
+    w.click('.ir'); c.esperar(700); ver('Ajustes abre ahí mismo', w.url == 'about:blank' and w.evaluate("document.querySelector('#ajustes').getBoundingClientRect().top<innerHeight/2")); w.evaluate("document.querySelector('main').scrollTop=0"); c.esperar(500)
+    w.click('#mezclar'); c.hasta('mezclando'); c.esperar(900); ver('mezclar desde la consola: allá se ven los dos', c.js("document.querySelector('.cabina').dataset.ve") == 'los2' and w.evaluate('document.body.dataset.modo') == 'mezclando'); c.hasta('sonando'); c.esperar(200)
+    ver('y sigue la que pediste', c.js("document.querySelector('.cabina').dataset.ve") == '1' and 'Despacito' in t('#dj') and w.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--f')") == '1.0000', t('#dj'))
+    c.js('__yt.j[1].base=20'); c.hasta('cambiando'); c.hasta('sonando'); c.esperar(200); ver('el cambio automático sigue solo', c.js("document.querySelector('.cabina').dataset.ve") == '0' and w.is_visible('#mezclar')); w.fill('#texto', 'hola'); n = len(c.eventos())
+    w.close(); c.esperar(500); ver('si cierras la consola, los controles vuelven y la canción sigue', c.g.is_visible('#mezclar') and c.g.is_visible('#salir') and c.g.input_value('#texto') == 'hola' and c.modo() == 'sonando' and len(c.eventos()) == n)
+    c.g.click('#salir'); c.esperar(400); orden = c.js("[...document.body.children].map(e=>e.tagName).filter(x=>/HEADER|MAIN|FOOTER/.test(x)).join()+[...document.querySelectorAll('#pista>*')].map(e=>e.id||e.className).join()+document.querySelectorAll('.plato>.ficha').length"); ver('cada cosa queda en su sitio', orden == 'HEADER,MAIN,FOOTERportada,cabina,fila,ajustes2' and c.g.is_visible('#texto'), orden)
+    w = consola(c); w.click('#salir'); c.esperar(500); ver('Cerrar pantalla quita las dos cosas', w.is_closed() and c.js('!document.fullscreenElement') and c.g.is_visible('#mezclar') and c.modo() == 'sonando')
+    w = consola(c); c.js('document.exitFullscreen()'); c.esperar(500); ver('con Esc en el monitor también', w.is_closed() and c.g.is_visible('#texto')); c.js('window.__niega=1'); c.g.click('#grande'); c.esperar(500); ver('sin permiso: pantalla completa aquí, y lo explica', c.js('__a') == 'aqui' and len(c.c.pages) == 1 and 'permiso' in c.js("document.querySelector('#aviso').textContent") and c.g.is_visible('#salir')); c.cerrar(ver)
+    c = abrir(); c.js("window.open=()=>null"); c.g.click('#grande'); c.esperar(500); ver('si se bloquea la ventana, quedan los botones y avisa', c.g.is_visible('#salir') and 'emergentes' in c.js("document.querySelector('#aviso').textContent")); c.cerrar(ver)
+
 def main():
     global CARPETA
     a = sys.argv[1:]; v = '-v' in a; partes = {int(x) for x in a if x.isdigit()}; arch = [Path(x) for x in a if x.endswith(('.html', '.htm'))]
     if not arch: arch = sorted(Path('.').glob('pon-otra-v*.html'), key=lambda f: int(re.search(r'v(\d+)', f.name)[1]))[-1:]
-    if not arch: sys.exit('Dime qué archivo probar: python3 pruebas.py pon-otra-v5.html')
+    if not arch: sys.exit('Dime qué archivo probar: python3 pruebas.py pon-otra-v9.html')
     CARPETA = arch[0].resolve().parent; html = arch[0].read_text('utf-8'); html, n = re.subn(r'\}\s*</script>\s*</body>', lambda _: GANCHO + '\n}\n</script>\n</body>', html); assert n == 1, 'No encontré el final del código para enganchar las pruebas'
     print('Probando', arch[0].name); bien, mal = 0, []
     with sync_playwright() as p:
         nav = abrir_navegador(p)
-        for i, f in enumerate((p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12), 1):
+        for i, f in enumerate((p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15), 1):
             if partes and i not in partes: continue
             print(f'{i}. {f.__doc__}', flush=True)
             def ver(nombre, ok, det=''):
