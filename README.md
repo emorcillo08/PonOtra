@@ -1,4 +1,4 @@
-# Pon Otra
+# Pon Otra by Mundi
 
 App web que hace de DJ con videos de YouTube. Pides música por texto, voz o botones; la app la pone en la fila sin cortar la que suena y la mezcla con la siguiente. Funciona en el celular y en la computadora.
 

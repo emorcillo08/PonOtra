@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-PRUEBAS DE PON OTRA, con un YouTube simulado.
+PRUEBAS DE PON OTRA BY MUNDI, con un YouTube simulado.
 
 Uso (guarda este archivo como pruebas.py):
-    python3 pruebas.py pon-otra-v6.html          muestra solo lo que falla y el total
-    python3 pruebas.py pon-otra-v6.html -v       muestra todo
-    python3 pruebas.py pon-otra-v6.html 3 7      corre solo esas partes
+    python3 pruebas.py pon-otra-v7.html          muestra solo lo que falla y el total
+    python3 pruebas.py pon-otra-v7.html -v       muestra todo
+    python3 pruebas.py pon-otra-v7.html 3 7      corre solo esas partes
 
 Junto al HTML deben estar manifest.webmanifest, la carpeta icons y netlify.toml.
 Necesita Python con playwright y un Chrome o Chromium. No usa internet.
@@ -223,14 +223,18 @@ def p13(C, ver):
     "By Mundi en la portada"
     for n, w, h, cel in [('celular chico', 360, 640, 1), ('celular', 390, 844, 1), ('celular acostado', 844, 390, 1), ('tableta', 800, 1180, 1), ('laptop', 1280, 720, 0), ('tele', 1920, 1080, 0)]:
         c = C(w=w, h=h, cel=bool(cel)); r = c.js("""()=>{const q=s=>document.querySelector(s).getBoundingClientRect(),m=q('.rotulo small'),o=q('.rotulo span:nth-of-type(2)'),p=q('.cartel p'),z=q('.cartel');return {t:document.querySelector('.rotulo small').textContent,alto:parseFloat(getComputedStyle(document.querySelector('.rotulo small')).fontSize),bajo:m.top+m.height/2>o.top+o.height/2,derecha:m.left+m.width/2>o.left+o.width/2,pisa:!(m.right<=p.left||m.left>=p.right||m.bottom<=p.top+2||m.top>=p.bottom),cabe:m.left>=0&&m.right<=innerWidth&&m.bottom<=z.bottom}}""")
-        ver(n + ': «By Mundi» va abajo a la derecha de «Otra», se lee y no pisa nada', r['t'] == 'By Mundi' and r['alto'] >= 16 and r['bajo'] and r['derecha'] and r['cabe'] and not r['pisa'], r); c.cerrar(ver)
+        ver(n + ': «By Mundi» va abajo a la derecha de «Otra», se lee y no pisa nada', r['t'] == 'By Mundi' and r['alto'] >= 16 and r['bajo'] and r['derecha'] and r['cabe'] and not r['pisa'], r)
+        ver(n + ': la pestaña dice el nombre completo', c.g.title() == 'Pon Otra by Mundi', c.g.title()); c.ritmo('Salsa')
+        r = c.js("""()=>{const q=s=>document.querySelector(s).getBoundingClientRect(),h=q('h1'),s=q('h1 small'),v=q('#cajaVolumen'),e=q('header'),f=getComputedStyle(document.querySelector('h1 small'));return {t:document.querySelector('h1').textContent,letra:parseFloat(f.fontSize),cabe:h.left>=0&&h.right<=v.left&&s.bottom<=e.bottom&&q('.ir').right<=innerWidth}}""")
+        ver(n + ': la cabina dice «Pon Otra By Mundi» y cabe', r['t'] == 'Pon Otra By Mundi' and r['letra'] >= 14 and r['cabe'], r); ver(n + ': y la pestaña también, mientras suena', c.g.title().endswith('| Pon Otra by Mundi'), c.g.title())
+        ver(n + ': no queda ningún «Pon Otra» sin «By Mundi»', c.js("()=>{const x=document.body.cloneNode(true);x.querySelectorAll('script').forEach(e=>e.remove());return !/pon\\s+otra(?!\\s*by mundi)/i.test(x.textContent)}")); c.cerrar(ver)
 
 def p11(C, ver):
     "Instalación como app"
     archivos = ['manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-432.png', 'icons/entrada-768.png']
     for a in archivos: ver(a + ' existe', (CARPETA / a).is_file())
     m = json.loads((CARPETA / 'manifest.webmanifest').read_text('utf-8'))
-    pide = {'name': 'Pon Otra by Mundi', 'short_name': 'Pon Otra', 'lang': 'es', 'id': '/', 'start_url': '/', 'scope': '/', 'display': 'standalone', 'background_color': '#C8102E', 'theme_color': '#C8102E'}
+    pide = {'name': 'Pon Otra by Mundi', 'short_name': 'Pon Otra by Mundi', 'lang': 'es', 'id': '/', 'start_url': '/', 'scope': '/', 'display': 'standalone', 'background_color': '#C8102E', 'theme_color': '#C8102E'}
     ver('el manifest trae los datos de la app', {k: m.get(k) for k in pide} == pide, m)
     ver('y apunta a los tres íconos y a la imagen de entrada', sorted((i['src'], i['purpose']) for i in m['icons']) == [('/icons/entrada-768.png', 'maskable'), ('/icons/icon-192.png', 'any'), ('/icons/icon-512.png', 'any'), ('/icons/maskable-432.png', 'maskable')], m['icons'])
     # Así elige Chrome en Android: la imagen que se deja recortar más chica que alcance; si ninguna alcanza, la más grande.
@@ -274,7 +278,7 @@ def main():
     global CARPETA
     a = sys.argv[1:]; v = '-v' in a; partes = {int(x) for x in a if x.isdigit()}; arch = [Path(x) for x in a if x.endswith(('.html', '.htm'))]
     if not arch: arch = sorted(Path('.').glob('pon-otra-v*.html'), key=lambda f: int(re.search(r'v(\d+)', f.name)[1]))[-1:]
-    if not arch: sys.exit('Dime qué archivo probar: python3 pruebas.py pon-otra-v6.html')
+    if not arch: sys.exit('Dime qué archivo probar: python3 pruebas.py pon-otra-v7.html')
     CARPETA = arch[0].resolve().parent; html = arch[0].read_text('utf-8'); html, n = re.subn(r'\}\s*</script>\s*</body>', lambda _: GANCHO + '\n}\n</script>\n</body>', html); assert n == 1, 'No encontré el final del código para enganchar las pruebas'
     print('Probando', arch[0].name); bien, mal = 0, []
     with sync_playwright() as p:
