@@ -1,12 +1,14 @@
 <!DOCTYPE html>
 <html lang="es">
 <!--
-  PON OTRA BY MUNDI, versión 12 (29 dic 2026)
+  PON OTRA BY MUNDI, versión 13 (29 dic 2026)
   App de DJ con videos de YouTube. Todo está en este archivo: el aspecto (CSS), la pantalla (HTML)
   y el código (JavaScript, en 13 secciones numeradas). Solo van aparte los datos para instalarla
   (manifest.webmanifest) y sus íconos (carpeta icons), porque Android los pide como archivos.
 
   HISTORIAL
+  v13 29 dic 2026  La opción que tocas siempre pasa al disco que espera, aunque ya hubieras tocado otras; la que
+                   estaba ahí vuelve a la fila. Si YouTube no deja poner una que pediste, la app lo dice.
   v12 29 dic 2026  El plato que suena se nota a primera vista: barras de ecualizador que saltan y número en
                    amarillo. En la mezcla suben y bajan con cada volumen, y en pausa se quedan quietas.
   v11 29 dic 2026  Al buscar una canción, un artista o un estilo (escrito o por voz) salen hasta 8 opciones
@@ -33,6 +35,7 @@
                    con clave propia y 78 canciones de arranque.
 
   PENDIENTE DE PROBAR
+  - Tocar y mezclar muchas opciones seguidas con YouTube real.
   - Las barras del plato que suena con YouTube real, en la consola y en un celular.
   - La lista de opciones con una clave real de Google: que salgan versiones en vivo y remix.
   - Quedarse sin internet con YouTube real: que salga el aviso y que Seguir retome la fila.
@@ -536,7 +539,7 @@ body[data-modo=portada] #grande{display:none}
 <script>
 'use strict';
 {
-const VERSION = 12;       // súbelo en cada entrega, junto con el historial de arriba
+const VERSION = 13;       // súbelo en cada entrega, junto con el historial de arriba
 
 /* ==================================================================
    1. MÚSICA DE ARRANQUE
@@ -676,7 +679,7 @@ let fila = [];           // lo que viene después del plato en espera
 let estilo = null;       // el ritmo que se está poniendo
 let recientes = memoria.leer('recientes', []);
 let fader = 0, oido = 0, cargandoEntrada = false, enMano = null;   // oido: por dónde va el volumen; fader: por dónde va el control
-let opciones = null, turno = 0;      // la lista de opciones abierta, y el número de la última búsqueda
+let opciones = null, turno = 0, tocada = null;      // la lista de opciones abierta, el número de la última búsqueda y la que tocaste durante una mezcla
 let foco = 0;            // qué plato se ve en pantalla completa
 let agachado = 1, mezclaEnCurso = null, dictando = false, cuentaEstilos = 0;
 
@@ -1114,12 +1117,12 @@ async function llevarFader(a, ms) {
 }
 function cerrarMezcla() {
   if (modo !== 'mezclando') return;
-  if (Math.abs(fader - vivo) < .5) { const q = sigue(); q.pausar(); moverFader(vivo); ponerModo('sonando'); if (q.tema) q.montar(q.tema).catch(() => {}); }   // se arrepintió
+  if (Math.abs(fader - vivo) < .5) { const q = sigue(); q.pausar(); moverFader(vivo); ponerModo('sonando'); if (tocada && fila[0]?.id === tocada) alDisco(fila[0]); else if (q.tema) q.montar(q.tema).catch(() => {}); tocada = null; pintar(); }   // se arrepintió
   else relevar(sigue(), suena());
 }
 /* El que entró pasa a ser el que suena, y el otro plato recibe el próximo tema. */
 function relevar(entra, sale) {
-  sale.pausar(); sale.tema = null; sale.env = entra.env = 1; vivo = entra.n; moverFader(vivo); empezoASonar(); guardarSesion();
+  tocada = null; sale.pausar(); sale.tema = null; sale.env = entra.env = 1; vivo = entra.n; moverFader(vivo); empezoASonar(); guardarSesion();
   decir(`Suena «${entra.tema.t}», de ${entra.tema.a}.`);
   preparar().catch(() => {});
 }
@@ -1149,6 +1152,7 @@ function alFallar(p) {
   if (p === suena() && modo === 'sonando') cambiar();
   else if (p !== suena() && (modo === 'sonando' || modo === 'pausado') && p.tema && !p.avisa && p.codigo !== 153) {
     if (!nuncaSuena(p)) { p.fallo = null; return; }      // se prueba otra vez cuando le toque
+    if (p.tema.pedido) decir(`«${p.tema.t}» no se deja poner fuera de YouTube. Elige otra.`, true);
     descartar(p.tema.id); p.tema = null; preparar().catch(() => {});
   }
 }
@@ -1319,7 +1323,7 @@ function estiloDeBusqueda(nombre, consulta, r, ritmo) {
 const MAX_OPCIONES = 8;
 const parado = () => modo === 'portada' || modo === 'terminado';
 function mostrarOpciones(nombre, temas, varias) {
-  opciones = {temas, varias, elegidas: new Set()};
+  opciones = {temas, varias};
   $('#opTitulo').textContent = nombre; $('#opVarias').hidden = !varias;
   $('#opVarias').onclick = () => { fx.iniciar(); varias(); avisarEstilo(nombre); };
   $('#opLista').replaceChildren(...temas.map(t => {
@@ -1346,29 +1350,31 @@ function pintarOpciones() {
     b.querySelector('b').textContent = parado() ? '' : suena().tema?.id === id ? 'Suena' : sigue().tema?.id === id ? (modo === 'sonando' || modo === 'pausado' ? 'Próxima' : 'Entra') : fila.some(t => t.id === id && t.pedido) ? 'En la fila' : '';
   }
 }
-/* La primera que tocas pasa a ser la próxima; las demás de la misma lista van detrás, en el orden en que las tocas. */
+/* Pasa una canción al disco que espera. La que estaba ahí no se pierde: vuelve a la fila, detrás de las pedidas. */
+function alDisco(tema) {
+  const p = sigue(), a = p.tema; fila = fila.filter(x => x.id !== tema.id);
+  if (a) { const i = fila.findIndex(x => !x.pedido); fila.splice(i < 0 ? fila.length : i, 0, a); }
+  p.montar(tema).catch(() => {});
+}
+/* La que tocas pasa siempre al disco que espera. En plena mezcla los dos están ocupados: entra apenas termine. */
 function elegir(t) {
   fx.iniciar();
-  const {elegidas, varias} = opciones, p = sigue(), a = p.tema, tema = {...t, pedido: true};
+  const a = sigue().tema, tema = {...t, pedido: true};
   if (parado()) {
-    if (a?.id === t.id) p.tema = null;
-    if (!estilo) { if (varias) varias(); else seguirCon(t); }      // con qué sigue después: lo que ya trajo la búsqueda
-    fila = [tema, ...fila.filter(x => x.id !== t.id)]; elegidas.add(t.id);
+    if (a?.id === t.id) sigue().tema = null;
+    if (!estilo) { if (opciones.varias) opciones.varias(); else seguirCon(t); }      // con qué sigue después: lo que ya trajo la búsqueda
+    fila = [tema, ...fila.filter(x => x.id !== t.id)];
     decir(`Arranco con «${t.t}».`); return arrancar();
   }
   if (suena().tema?.id === t.id) return decir(`«${t.t}» es la que está sonando.`);
   const quieto = modo === 'sonando' || modo === 'pausado';
-  if (a?.id === t.id) { a.pedido = true; elegidas.add(t.id); pintar(); return decir(quieto ? `«${t.t}» ya es la próxima.` : `«${t.t}» ya está entrando.`); }
-  if (elegidas.has(t.id) && fila.some(x => x.id === t.id && x.pedido)) return decir(`«${t.t}» ya está en la fila.`);
-  fila = fila.filter(x => x.id !== t.id);
-  let i = 0, tras = a && (elegidas.has(a.id) || !quieto) ? a : null;
-  if (quieto && a && !tras) { fila.unshift(a); p.montar(tema).catch(() => {}); }      // la que esperaba queda justo después
+  if (a?.id === t.id) { a.pedido = true; pintar(); return decir(quieto ? `«${t.t}» ya es la próxima.` : `«${t.t}» ya está entrando.`); }
+  if (quieto) { alDisco(tema); decir(`Listo: «${t.t}» es la próxima.` + (a?.pedido ? ` «${a.t}» queda en la fila.` : '')); }
   else {
-    while (elegidas.has(fila[i]?.id)) tras = fila[i++];
-    fila.splice(i, 0, tema); if (quieto && !a) preparar().catch(() => {});
+    fila = [tema, ...fila.filter(x => x.id !== t.id)]; tocada = t.id;
+    decir(modo === 'arrancando' ? `Listo: «${t.t}» es la próxima.` : `«${t.t}» pasa al disco cuando termine la mezcla.`);
   }
-  elegidas.add(t.id); pintar(); guardarSesion();
-  decir(tras ? `Listo: «${t.t}» va después de «${tras.t}».` : `Listo: «${t.t}» es la próxima.`);
+  pintar(); guardarSesion();
 }
 function avisarEstilo(nombre) {
   if (modo === 'portada' || modo === 'terminado') { decir(`Arranco con ${nombre}.`); return arrancar(); }

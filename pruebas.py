@@ -3,9 +3,9 @@
 PRUEBAS DE PON OTRA BY MUNDI, con un YouTube simulado.
 
 Uso (guarda este archivo como pruebas.py):
-    python3 pruebas.py pon-otra-v12.html          muestra solo lo que falla y el total
-    python3 pruebas.py pon-otra-v12.html -v       muestra todo
-    python3 pruebas.py pon-otra-v12.html 3 7      corre solo esas partes
+    python3 pruebas.py pon-otra-v13.html          muestra solo lo que falla y el total
+    python3 pruebas.py pon-otra-v13.html -v       muestra todo
+    python3 pruebas.py pon-otra-v13.html 3 7      corre solo esas partes
 
 Junto al HTML deben estar manifest.webmanifest, la carpeta icons y netlify.toml.
 Necesita Python con playwright y un Chrome o Chromium. No usa internet.
@@ -388,7 +388,8 @@ def p17(C, ver):
     ver('incluye la versión en vivo y deja de última la que no es', any('EN VIVO' in x[0] for x in o) and o[-1][0] == 'Plástico', o); ver('en una canción no sale «Poner varias»', not c.g.is_visible('#opVarias') and c.g.is_visible('#opCerrar')); ver('gasta una sola búsqueda', busq(api) == n0 + 1, busq(api) - n0)
     q = ids(c); c.tocar(3); ver('la que tocas es la próxima', c.js('__yt.j[1].vid') == q[2] and c.opciones()[2][3] == 'Próxima' and 'es la próxima' in c.dice(), [c.dice(), c.opciones()[2]]); ver('la que esperaba queda justo después', c.fila()[0] == espera2, c.fila())
     ver('la que suena no se corta', c.modo() == 'sonando' and c.plato(1)['tema'] == a and len([e for e in c.eventos() if e[1] == 0]) == k); ver('la lista queda abierta', abierta(c))
-    c.tocar(1); c.tocar(7); f = c.js('__p.fila().slice(0,3).map(t=>t.id)'); ver('las demás van detrás, en el orden en que las tocas', c.js('__yt.j[1].vid') == q[2] and f[:2] == [q[0], q[6]] and c.fila()[2] == espera2 and 'va después de' in c.dice(), [f, c.dice()]); n = len(c.fila()); c.tocar(1); ver('tocarla otra vez no la repite', len(c.fila()) == n and 'ya está en la fila' in c.dice(), c.dice())
+    c.tocar(1); ver('la segunda que tocas también pasa al disco', c.js('__yt.j[1].vid') == q[0], c.dice()); c.tocar(7); f = c.js('__p.fila().slice(0,2).map(t=>t.id)'); ver('y la tercera; las otras quedan en la fila, en orden y sin perderse', c.js('__yt.j[1].vid') == q[6] and f == [q[2], q[0]] and c.fila()[2] == espera2 and 'queda en la fila' in c.dice(), [f, c.dice()])
+    n = len(c.fila()); c.tocar(1); ver('tocar una que ya estaba en la fila la pasa al disco, sin repetirla', c.js('__yt.j[1].vid') == q[0] and c.opciones()[0][3] == 'Próxima' and len(c.fila()) == n and c.js(f"__p.fila().filter(t=>t.id==='{q[0]}').length") == 0, c.dice())
     c.pedir('pausa'); c.hasta('pausado'); ver('una orden no cierra la lista', abierta(c)); c.pedir('sigue'); c.hasta('sonando'); c.g.click('#opCerrar'); ver('«Cerrar» la cierra y no toca la fila', not abierta(c) and len(c.fila()) == n)
     ver('elegir no gasta búsquedas', busq(api) == n0 + 1, busq(api) - n0); c.pedir('pedro navaja'); ver('repetir el pedido tampoco', busq(api) == n0 + 1 and len(c.opciones()) == 7)
     c.pedir('Rubén Blades'); ver('otra búsqueda cambia la lista', c.g.inner_text('#opTitulo') == 'Rubén Blades' and len(c.opciones()) == 8, c.opciones()); c.tocar(2); ver('y la que tocas pasa a ser la próxima, delante de las de antes', c.js('__yt.j[1].vid') == ids(c)[1] and c.js('__p.fila()[0].id') == q[2], c.fila())
@@ -458,16 +459,42 @@ def p19(C, ver):
     w = e.value; w.set_viewport_size({'width': 1280, 'height': 640}); c.esperar(500); a, b = w.evaluate(M); ver('en la consola también salta el que suena', vivo(a) and quieto(b) and w.is_visible('.suena .ondas'), [a, b]); ver('y en el otro monitor solo se ven los videos', c.js("document.querySelectorAll('.cabina .ondas').length") == 0)
     w.click('#mezclar'); c.hasta('mezclando'); c.hasta('sonando'); c.esperar(300); a, b = w.evaluate(M); ver('al mezclar desde la consola pasa al otro', quieto(a) and vivo(b), [a, b]); w.close(); c.esperar(500); c.g.click('#salir'); c.esperar(400); a, b = c.js(M); ver('al cerrar la consola y salir sigue bien', quieto(a) and vivo(b), [a, b]); c.cerrar(ver)
 
+def p20(C, ver):
+    "Tocar y mezclar muchas veces: la que tocas siempre queda en el disco"
+    LL = {'clave': 'buena', 'mezcla': 2}; libre = lambda c: 0 if c.plato(2)['rol'] == 'Suena' else 1; disco = lambda c: c.js('n=>__yt.j[n]?.vid', libre(c)); ids = lambda c: c.js('[...document.querySelectorAll("#opLista button")].map(b=>b.dataset.id)')
+    def mezclar(c): c.g.click('#mezclar'); c.hasta('mezclando'); c.hasta('sonando'); c.esperar(250)
+    c = C(api=Buscador(), ajustes=LL); c.pedir('Rubén Blades'); q = ids(c); c.tocar(1); c.hasta('sonando'); c.esperar(400); mal, dichos = [], []
+    for ronda in ((2, 3), (4, 5, 6), (7,), (8, 1), (3, 2, 5), (6, 4)):
+        for n in ronda:
+            suena = c.js('n=>__yt.j[n].vid', 1 - libre(c))
+            if q[n - 1] == suena: continue
+            c.tocar(n, 200)
+            if disco(c) != q[n - 1] or c.js('n=>__yt.j[n].vid', 1 - libre(c)) != suena: mal.append((ronda, n, c.dice()))
+        f = c.js('__p.fila().map(t=>t.id)'); dichos += [f] if len(f) != len(set(f)) or disco(c) in f else []; mezclar(c)
+    ver('13 toques y 6 mezclas: ninguna se queda fuera del disco', not mal, mal); ver('ninguna queda repetida en la fila', not dichos, dichos); c.cerrar(ver)
+    # Una que ya tocaste vuelve sola como relleno: no debe bloquear el disco
+    c = C(api=Buscador(), ajustes=LL); c.pedir('Rubén Blades'); q = ids(c); c.tocar(1); c.hasta('sonando'); c.esperar(400); c.tocar(2); mezclar(c); c.tocar(3); mezclar(c)
+    for _ in range(12):
+        if disco(c) in q[:3]: break
+        mezclar(c)
+    ver('(una ya tocada volvió como relleno)', disco(c) in q[:3]); suena = c.js('n=>__yt.j[n].vid', 1 - libre(c)); otra = next(i for i in range(3, 8) if q[i] != suena); c.tocar(otra + 1); ver('con un relleno repetido en el disco, la que tocas lo reemplaza', disco(c) == q[otra], c.dice()); c.cerrar(ver)
+    # Un video que YouTube rechaza al dejarlo listo
+    c = C(api=Buscador(), ajustes=LL); c.ritmo('Salsa'); c.pedir('Luis Fonsi'); c.tocar(1, 150); c.js('__yt.j[1].e.onError({data:150})'); c.esperar(400); ver('si YouTube no deja poner la que tocaste, lo dice y pone otra', 'no se deja poner' in c.dice() and c.plato(2)['tema'] not in ('', 'Despacito', 'Aquí espera la próxima') and c.modo() == 'sonando', [c.dice(), c.plato(2)]); c.cerrar(ver)
+    # Con el mezclador a medio camino los dos discos están ocupados
+    for fin, nombre in ((0, 'te arrepientes'), (1000, 'la terminas')):
+        c = C(api=Buscador(), ajustes=LL); c.ritmo('Salsa'); c.pedir('Luis Fonsi'); q = ids(c); F = "v=>{const f=document.querySelector('#fader');f.dispatchEvent(new Event('pointerdown'));f.value=v;f.dispatchEvent(new Event('input'))}"; c.js(F, 500); c.esperar(1500); s = c.plato(2)['tema']; c.tocar(2)
+        ver(f'en plena mezcla avisa que espera y no toca lo que suena ({nombre})', c.modo() == 'mezclando' and c.plato(2)['tema'] == s and 'cuando termine la mezcla' in c.dice(), c.dice()); c.js(F, fin); c.js("document.querySelector('#fader').dispatchEvent(new Event('change'))"); c.hasta('sonando'); c.esperar(400); ver(f'y al terminar queda en el disco ({nombre})', disco(c) == q[1], [c.plato(1), c.plato(2)]); c.cerrar(ver)
+
 def main():
     global CARPETA
     a = sys.argv[1:]; v = '-v' in a; partes = {int(x) for x in a if x.isdigit()}; arch = [Path(x) for x in a if x.endswith(('.html', '.htm'))]
     if not arch: arch = sorted(Path('.').glob('pon-otra-v*.html'), key=lambda f: int(re.search(r'v(\d+)', f.name)[1]))[-1:]
-    if not arch: sys.exit('Dime qué archivo probar: python3 pruebas.py pon-otra-v12.html')
+    if not arch: sys.exit('Dime qué archivo probar: python3 pruebas.py pon-otra-v13.html')
     CARPETA = arch[0].resolve().parent; html = arch[0].read_text('utf-8'); html, n = re.subn(r'\}\s*</script>\s*</body>', lambda _: GANCHO + '\n}\n</script>\n</body>', html); assert n == 1, 'No encontré el final del código para enganchar las pruebas'
     print('Probando', arch[0].name); bien, mal = 0, []
     with sync_playwright() as p:
         nav = abrir_navegador(p)
-        for i, f in enumerate((p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19), 1):
+        for i, f in enumerate((p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20), 1):
             if partes and i not in partes: continue
             print(f'{i}. {f.__doc__}', flush=True)
             def ver(nombre, ok, det=''):
