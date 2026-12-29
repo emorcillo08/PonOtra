@@ -3,16 +3,17 @@
 PRUEBAS DE PON OTRA BY MUNDI, con un YouTube simulado.
 
 Uso (guarda este archivo como pruebas.py):
-    python3 pruebas.py pon-otra-v10.html          muestra solo lo que falla y el total
-    python3 pruebas.py pon-otra-v10.html -v       muestra todo
-    python3 pruebas.py pon-otra-v10.html 3 7      corre solo esas partes
+    python3 pruebas.py pon-otra-v11.html          muestra solo lo que falla y el total
+    python3 pruebas.py pon-otra-v11.html -v       muestra todo
+    python3 pruebas.py pon-otra-v11.html 3 7      corre solo esas partes
 
 Junto al HTML deben estar manifest.webmanifest, la carpeta icons y netlify.toml.
 Necesita Python con playwright y un Chrome o Chromium. No usa internet.
+Si la parte 15 o la 18 se detiene, dile cuál Chrome usar: CHROME=/ruta/al/chrome python3 pruebas.py ...
 OJO: aquí YouTube y su buscador son imitaciones. Pasar estas pruebas no demuestra
 que un video real suene ni que la búsqueda real responda igual.
 """
-import base64, io, json, math, re, shutil, struct, subprocess, sys, tempfile, unicodedata, urllib.parse
+import base64, io, json, math, os, re, shutil, struct, subprocess, sys, tempfile, unicodedata, urllib.parse
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -64,7 +65,11 @@ BASE = {}
 def meter(pre, lista):
     ids = [f'{pre}{i:08d}' for i in range(len(lista))]; BASE.update(zip(ids, lista)); return ids
 MALUMA = [('Maluma - Borró Cassette (Official Video)', 'MalumaVEVO', 'PT3M37S', 9e8), ('Borró Cassette', 'Maluma - Topic', 'PT3M27S', 6e7), ('Maluma - Borró Cassette (Letra)', 'Letras', 'PT3M28S', 3e6), ('Maluma - Borró Cassette (Audio)', 'MalumaVEVO', 'PT3M27S', 9e6), ('Maluma - El Perdedor (Official Video)', 'MalumaVEVO', 'PT3M29S', 8e8)]
-LISTAS = {'salsa romantica': meter('sal', SALSA), 'pedro navaja': meter('ped', PEDRO), 'ruben blades': meter('bla', BLADES), 'maluma borro casete': meter('mal', MALUMA)}
+# Un artista con más de ocho canciones: la versión en vivo y el remix quedan al final por relevancia
+FONSI = [(f'Luis Fonsi - {t} (Official Video)', 'LuisFonsiVEVO', 'PT3M40S', 9e8) for t in ('Despacito', 'Imposible', 'Calypso', 'Sola', 'Girasoles', 'Vacío', 'Perfecta', 'Corazón', 'Gritar', 'Llueve', 'Tentación')] + [('Luis Fonsi - Despacito (En Vivo)', 'Conciertos', 'PT4M2S', 1e4), ('Luis Fonsi - Despacito (Remix)', 'LuisFonsiVEVO', 'PT3M50S', 1e5)]
+# Una canción con ocho copias del mismo video, y después un remix y otra canción
+AMOR = [(f'Los Prueba - Amor Eterno (Letra {i})', f'Letras {i}', 'PT3M10S', 5e6) for i in range(9)] + [('Los Prueba - Amor Eterno (Remix)', 'DJ Z', 'PT3M30S', 1e3), ('Los Prueba - Amor Eterno en vivo', 'Conciertos', 'PT4M0S', 1e3)]
+LISTAS = {'luis fonsi': meter('fon', FONSI), 'amor eterno': meter('amo', AMOR), 'salsa romantica': meter('sal', SALSA), 'pedro navaja': meter('ped', PEDRO), 'ruben blades': meter('bla', BLADES), 'maluma borro casete': meter('mal', MALUMA)}
 SIN_PERMISO, FUERA_DE_PANAMA = LISTAS['ruben blades'][9], LISTAS['ruben blades'][10]
 sin_tildes = lambda t: unicodedata.normalize('NFD', t).encode('ascii', 'ignore').decode().lower()
 class Buscador:
@@ -88,7 +93,7 @@ class Buscador:
 GANCHO = 'window.__p={partir,entender,parecidas,sinRepetir,fx,RITMOS,ARRANQUE,GENEROS,norm,estilo:()=>estilo,fila:()=>fila};'
 def abrir_navegador(p):
     a = ['--autoplay-policy=user-gesture-required', '--no-sandbox']
-    for ruta in (None, '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'):
+    for ruta in (os.environ.get('CHROME'), None, '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'):
         try: return p.chromium.launch(args=a, **({'executable_path': ruta} if ruta else {}))
         except Exception as e: ult = e
     raise ult
@@ -118,6 +123,9 @@ class Caso:
     def hasta(s, m, ms=45000): s.g.wait_for_function('m=>document.body.dataset.modo===m', arg=m, timeout=ms)
     def dice(s): return s.g.inner_text('#dj')
     def pedir(s, t, ms=350): s.g.fill('#texto', t); s.g.press('#texto', 'Enter'); s.esperar(ms)
+    def opciones(s): return s.js('[...document.querySelectorAll("#opLista button")].map(b=>[b.querySelector("strong").textContent,b.querySelector(".canal").textContent,b.querySelector(".dato").firstChild.textContent,b.querySelector("b").textContent])')
+    def tocar(s, n, ms=350): s.g.click(f'#opLista li:nth-child({n}) button'); s.esperar(ms)
+    def varias(s, ms=350): s.g.click('#opVarias'); s.esperar(ms)
     def ritmo(s, n): s.g.click(f'#pared button:has-text("{n}")'); s.hasta('sonando'); s.esperar(600)
     def plato(s, n): return s.js('n=>{const c=document.querySelector("#plato"+n);return {rol:c.querySelector(".rol").textContent,tema:c.querySelector(".tema").textContent,artista:c.querySelector(".artista").textContent}}', n)
     def fila(s): return s.js('[...document.querySelectorAll("#fila strong")].map(x=>x.textContent)')
@@ -182,9 +190,9 @@ def p6(C, ver):
 def p7(C, ver):
     "Búsqueda con clave"
     api = Buscador(); c = C(api=api); est = lambda: c.g.inner_text('#estadoClave'); c.g.fill('#clave', 'mala'); c.g.click('#formClave .fuerte'); c.esperar(250); ver('clave mala: lo dice y no la guarda', 'no es válida' in est() and not c.js("JSON.parse(localStorage.getItem('ponotra.ajustes')||'{}').clave"), est()); c.g.fill('#clave', 'buena-1234'); c.g.click('#formClave .fuerte'); c.esperar(250); ver('clave buena: conecta', 'Conectada' in est(), est())
-    c.pedir('ponme salsa romántica'); c.hasta('sonando'); c.esperar(400); st = c.js('__p.estilo().todos.map(t=>t.a+" | "+t.t)'); todo = sin_tildes(' '.join(st)); ver('deja fuera mixes largos, karaokes y transmisiones', not re.search('grandes exitos|mix|karaoke|radio', todo), st); ver('sin canciones repetidas', todo.count('pachanguero') == 1 and todo.count('lloraras') == 1, st); ver('quedan suficientes', len(st) >= 9, len(st)); ver('gasta una sola búsqueda', api.pedidos.count('search') == 1, api.pedidos.count('search'))
-    c.pedir('Pedro Navaja'); ver('una canción: elige una sola versión', c.plato(2)['tema'] == 'Pedro Navaja' and 'Pedro Navaja' not in c.fila(), c.plato(2)); ver('la música que iba sigue después', len(c.fila()) >= 6)
-    c.pedir('Rubén Blades'); st = c.js('__p.estilo().todos.map(t=>t.t)'); ver('un artista: varias canciones', len(st) == 9, st); ver('respeta país y permiso', 'Todos Vuelven' not in st and 'Sin Tu Cariño' not in st); k = len(api.pedidos); c.pedir('ruben blades'); ver('repetir un pedido no gasta otra búsqueda', len(api.pedidos) == k)
+    c.pedir('ponme salsa romántica'); c.varias(); c.hasta('sonando'); c.esperar(400); st = c.js('__p.estilo().todos.map(t=>t.a+" | "+t.t)'); todo = sin_tildes(' '.join(st)); ver('deja fuera mixes largos, karaokes y transmisiones', not re.search('grandes exitos|mix|karaoke|radio', todo), st); ver('sin canciones repetidas', todo.count('pachanguero') == 1 and todo.count('lloraras') == 1, st); ver('quedan suficientes', len(st) >= 9, len(st)); ver('gasta una sola búsqueda', api.pedidos.count('search') == 1, api.pedidos.count('search'))
+    c.pedir('Pedro Navaja'); c.tocar(1); ver('una canción: entra solo la versión que tocas', c.plato(2)['tema'] == 'Pedro Navaja' and 'Pedro Navaja' not in c.fila(), c.plato(2)); ver('la música que iba sigue después', len(c.fila()) >= 6)
+    c.pedir('Rubén Blades'); c.varias(); st = c.js('__p.estilo().todos.map(t=>t.t)'); ver('un artista: varias canciones', len(st) == 9, st); ver('respeta país y permiso', 'Todos Vuelven' not in st and 'Sin Tu Cariño' not in st); k = len(api.pedidos); c.pedir('ruben blades'); c.varias(); ver('repetir un pedido no gasta otra búsqueda', len(api.pedidos) == k)
     c.pedir('https://www.youtube.com/playlist?list=PLabcdefghijklmnop'); ver('abre una lista', c.js('__p.estilo().nombre') == 'tu lista', c.dice()); c.pedir('zzz qqq'); ver('sin resultados: lo explica', 'no me dio canciones' in c.dice(), c.dice())
     api.falla = (403, {'error': {'code': 403, 'errors': [{'reason': 'quotaExceeded'}]}}); c.pedir('shakira'); ver('cuota agotada: avisa y usa la música de arranque', 'Se acabaron las búsquedas' in c.dice(), c.dice()); api.falla = (403, {'error': {'code': 403, 'details': [{'reason': 'API_KEY_HTTP_REFERRER_BLOCKED'}]}}); c.pedir('otra cosa rara'); ver('clave de otro sitio: dice cuál agregar', 'https://ponotra.test/*' in c.dice(), c.dice()); ver('la música nunca paró', c.modo() == 'sonando' and not [e for e in c.eventos() if e[1] == 0 and e[2] == 2]); c.cerrar(ver)
 def p8(C, ver):
@@ -268,7 +276,9 @@ def p12(C, ver):
     "Pedir con la voz en el celular"
     api = Buscador(); c = C(w=390, h=760, cel=True, api=api, ajustes={'clave': 'buena'}); c.g.add_init_script(MIC)
     def dictar(ms=1300, **g):
-        c.g.reload(); c.esperar(250); c.ritmo('Salsa'); c.js('g=>window.__guion=g', g); c.g.click('#mic'); c.esperar(ms); return c.plato(2)['tema']
+        c.g.reload(); c.esperar(250); c.ritmo('Salsa'); c.js('g=>window.__guion=g', g); c.g.click('#mic'); c.esperar(ms)
+        if c.opciones(): assert c.plato(2)['tema'] != 'Borró Cassette', 'entró sin elegirla'; c.tocar(1)
+        return c.plato(2)['tema']
     F = 'Maluma borró casete'
     for n, g in [('dictado normal', {'r': [['Maluma'], [F]]}), ('un final vacío no borra lo escuchado', {'r': [[F], ['']]}), ('la frase que llega por partes no se repite', {'r': [['Maluma'], ['Maluma', 'Maluma borró'], ['Maluma', 'Maluma borró', F]]}), ('la frase que llega doble no se repite', {'r': [[F, F]]}), ('un error después de oírte no pierde el pedido', {'r': [[F]], 'error': 'network'}), ('si el celular pausa el video al dictar, vuelve', {'r': [[F]], 'pausa': 1})]:
         s = dictar(**g); ver(n + ': la canción queda en el segundo plato', s == 'Borró Cassette' and 'es la próxima' in c.dice(), [s, c.dice()]); ver(n + ': la primera sigue sonando', c.modo() == 'sonando' and c.js('__yt.j[0].s') == 1 and c.plato(1)['rol'] == 'Suena', c.modo())
@@ -305,12 +315,12 @@ def p14(C, ver):
     c = C(cfg={'dur': 16}); c.ritmo('Salsa'); ver('el botón de YouTube, que agranda un solo video, ya no sale', c.js('__yt.j.every(j=>j.fs===0)')); c.js("document.querySelector('#plato1 .video').requestFullscreen()"); c.hasta('cambiando'); c.hasta('sonando'); ver('si aun así un video quedó agrandado solo, al cambiar vuelve la cabina', c.js('!document.fullscreenElement')); c.cerrar(ver)
     c = C(sin_grande=True); c.ritmo('Salsa'); ver('en el iPhone queda el botón de YouTube', not c.g.is_visible('#grande') and c.js('__yt.j.every(j=>j.fs===1)')); c.cerrar(ver)
 
+DOS = """(()=>{const L={isInternal:true,availLeft:0,availTop:0,availWidth:1280,availHeight:680},M={isInternal:false,availLeft:1280,availTop:0,availWidth:1920,availHeight:1080};
+      Object.defineProperty(Screen.prototype,'isExtended',{get:()=>true});window.getScreenDetails=async()=>{if(window.__niega)throw new DOMException('no','NotAllowedError');return {screens:[L,M],currentScreen:L}};
+      const f=Element.prototype.requestFullscreen;Element.prototype.requestFullscreen=function(o){window.__a=o?.screen===M?'monitor':'aqui';return f.call(this)}})()"""
 def p15(C, ver):
     "Dos monitores: videos allá, consola aquí"
     # Dos pantallas de mentira: la de la laptop y un monitor extendido. Lo demás (ventana, pantalla completa) es de verdad.
-    DOS = """(()=>{const L={isInternal:true,availLeft:0,availTop:0,availWidth:1280,availHeight:680},M={isInternal:false,availLeft:1280,availTop:0,availWidth:1920,availHeight:1080};
-      Object.defineProperty(Screen.prototype,'isExtended',{get:()=>true});window.getScreenDetails=async()=>{if(window.__niega)throw new DOMException('no','NotAllowedError');return {screens:[L,M],currentScreen:L}};
-      const f=Element.prototype.requestFullscreen;Element.prototype.requestFullscreen=function(o){window.__a=o?.screen===M?'monitor':'aqui';return f.call(this)}})()"""
     def abrir(**k):
         c = C(**k); c.g.add_init_script(DOS); c.g.reload(); c.esperar(300); c.ritmo('Salsa'); return c
     def consola(c):
@@ -367,16 +377,75 @@ def p16(C, ver):
     # Los dos platos bloqueados
     c = C(cfg={'dur': 16}); c.ritmo('Salsa'); s = c.plato(2)['tema']; red(c, bloquear='todos'); c.hasta('cambiando'); c.hasta('pausado'); c.esperar(200); ver('si el navegador bloquea los dos platos, pide darle play y no pierde la canción', 'Dale play' in c.dice() and c.plato(1)['tema'] == s, [c.dice(), todas(c)]); c.cerrar(ver)
 
+def p17(C, ver):
+    "Elegir entre varias opciones"
+    LL = {'clave': 'buena'}; todas = lambda c: [c.plato(2)['tema']] + c.fila(); ids = lambda c: c.js('[...document.querySelectorAll("#opLista button")].map(b=>b.dataset.id)')
+    abierta = lambda c: c.g.is_visible('#opciones'); busq = lambda a: a.pedidos.count('search')
+    # Una canción, con otra sonando
+    api = Buscador(); c = C(api=api, ajustes=LL); c.ritmo('Salsa'); n0 = busq(api); a, espera2, k = c.plato(1)['tema'], c.plato(2)['tema'], len([e for e in c.eventos() if e[1] == 0]); c.pedir('ponme Pedro Navaja'); o = c.opciones()
+    ver('una canción: salen varias y no entra ninguna sola', len(o) == 7 and c.plato(2)['tema'] == espera2 and 'Pedro Navaja' not in c.fila(), o)
+    ver('cada una con título, canal y duración', o[0] == ['Pedro Navaja', 'Willie Colón & Rubén Blades', '7:23', ''], o[0]); ver('y su miniatura', c.js("()=>[...document.querySelectorAll('#opLista button')].every(b=>b.querySelector('img').src==='https://i.ytimg.com/vi/'+b.dataset.id+'/mqdefault.jpg')"))
+    ver('incluye la versión en vivo y deja de última la que no es', any('EN VIVO' in x[0] for x in o) and o[-1][0] == 'Plástico', o); ver('en una canción no sale «Poner varias»', not c.g.is_visible('#opVarias') and c.g.is_visible('#opCerrar')); ver('gasta una sola búsqueda', busq(api) == n0 + 1, busq(api) - n0)
+    q = ids(c); c.tocar(3); ver('la que tocas es la próxima', c.js('__yt.j[1].vid') == q[2] and c.opciones()[2][3] == 'Próxima' and 'es la próxima' in c.dice(), [c.dice(), c.opciones()[2]]); ver('la que esperaba queda justo después', c.fila()[0] == espera2, c.fila())
+    ver('la que suena no se corta', c.modo() == 'sonando' and c.plato(1)['tema'] == a and len([e for e in c.eventos() if e[1] == 0]) == k); ver('la lista queda abierta', abierta(c))
+    c.tocar(1); c.tocar(7); f = c.js('__p.fila().slice(0,3).map(t=>t.id)'); ver('las demás van detrás, en el orden en que las tocas', c.js('__yt.j[1].vid') == q[2] and f[:2] == [q[0], q[6]] and c.fila()[2] == espera2 and 'va después de' in c.dice(), [f, c.dice()]); n = len(c.fila()); c.tocar(1); ver('tocarla otra vez no la repite', len(c.fila()) == n and 'ya está en la fila' in c.dice(), c.dice())
+    c.pedir('pausa'); c.hasta('pausado'); ver('una orden no cierra la lista', abierta(c)); c.pedir('sigue'); c.hasta('sonando'); c.g.click('#opCerrar'); ver('«Cerrar» la cierra y no toca la fila', not abierta(c) and len(c.fila()) == n)
+    ver('elegir no gasta búsquedas', busq(api) == n0 + 1, busq(api) - n0); c.pedir('pedro navaja'); ver('repetir el pedido tampoco', busq(api) == n0 + 1 and len(c.opciones()) == 7)
+    c.pedir('Rubén Blades'); ver('otra búsqueda cambia la lista', c.g.inner_text('#opTitulo') == 'Rubén Blades' and len(c.opciones()) == 8, c.opciones()); c.tocar(2); ver('y la que tocas pasa a ser la próxima, delante de las de antes', c.js('__yt.j[1].vid') == ids(c)[1] and c.js('__p.fila()[0].id') == q[2], c.fila())
+    c.g.click('#generos button:has-text("Merengue")'); c.esperar(300); ver('los botones de ritmo siguen igual: entran directo', 'Va merengue' in c.dice(), c.dice()); c.pedir('https://youtu.be/abcdefghijk', 500); ver('un enlace sigue igual: entra directo', not abierta(c) and 'Listo' in c.dice(), c.dice()); c.cerrar(ver)
+    # Un artista: Poner varias, y las versiones que quedaban fuera
+    api = Buscador(); c = C(api=api, ajustes=LL); c.ritmo('Salsa'); n0 = busq(api); c.pedir('Luis Fonsi'); o = [x[0] for x in c.opciones()]; ver('un artista: ocho opciones, con una en vivo y un remix', len(o) == 8 and sum('En Vivo' in x for x in o) == 1 and sum('Remix' in x for x in o) == 1, o); ver('primero sus canciones, sin repetir', 'Official Video' in o[0] and len(set(o)) == 8 and all('Official' in x for x in o[:6]), o)
+    ver('no pone nada hasta que elijas', c.js('__p.estilo().clave') == 'salsa'); c.varias(); e = c.js('__p.estilo().todos.map(t=>t.t)'); ver('«Poner varias» hace lo de antes: todas de fondo, sin repetir canción', c.js('__p.estilo().nombre') == 'Luis Fonsi' and len(e) == len(set(e)) == 11 and set(todas(c)) <= set(e), [e, todas(c)]); ver('todo con una sola búsqueda', busq(api) == n0 + 1, busq(api) - n0); c.cerrar(ver)
+    api = Buscador(); c = C(api=api, ajustes=LL); c.pedir('Amor eterno'); o = [x[0] for x in c.opciones()]; ver('si las copias llenan la lista, el remix y la de en vivo entran igual', len(o) == 8 and sum('Remix' in x for x in o) == 1 and sum('en vivo' in x for x in o) == 1, o); c.cerrar(ver)
+    # Pocas canciones: la segunda búsqueda de antes se deja para cuando haga falta
+    api = Buscador(); c = C(api=api, ajustes=LL); c.pedir('Rubén Blades'); ver('con pocas canciones, ver la lista gasta una búsqueda', busq(api) == 1 and c.modo() == 'portada', busq(api)); c.varias(); c.hasta('sonando'); c.esperar(400); ver('y «Poner varias» completa como antes', busq(api) == 2 and len(c.js('__p.estilo().todos')) == 9, busq(api)); c.cerrar(ver)
+    # Nada sonando
+    api = Buscador(); c = C(api=api, ajustes=LL); c.pedir('Luis Fonsi'); ver('sin nada sonando: espera a que elijas', c.modo() == 'portada' and len(c.opciones()) == 8); q = ids(c); c.tocar(2); c.hasta('sonando'); c.esperar(400); ver('arranca con la que tocas', c.js('__yt.j[0].vid') == q[1] and c.opciones()[1][3] == 'Suena', c.plato(1)); ver('y después sigue con lo que trajo la misma búsqueda', len(c.fila()) >= 5 and busq(api) == 1, [c.fila(), busq(api)]); c.tocar(4); ver('la siguiente que tocas es la próxima', c.js('__yt.j[1].vid') == q[3]); c.cerrar(ver)
+    c = C(api=Buscador(), ajustes=LL, cfg={'dur': 14}); c.pedir('https://youtu.be/abcdefghijk', 100); c.hasta('sonando'); c.pedir('vacía la fila'); c.pedir('Pedro Navaja'); c.hasta('terminado', 60000); c.tocar(1); c.hasta('sonando'); ver('si la fila se acabó, tocar una vuelve a arrancar', c.js("__yt.j.some(j=>j.s===1&&j.vid==='ped00000001')"), c.plato(1)); c.cerrar(ver)
+    # Tocar durante la mezcla
+    c = C(api=Buscador(), ajustes={**LL, 'mezcla': 3}); c.ritmo('Salsa'); c.pedir('Pedro Navaja'); s = c.plato(2)['tema']; c.g.click('#mezclar'); c.hasta('mezclando'); c.tocar(1, 100); ver('tocar una durante la mezcla no la corta', c.modo() == 'mezclando' and c.plato(2)['tema'] == s, c.modo()); c.hasta('sonando'); c.esperar(300); ver('y queda de próxima al terminar', c.plato(1)['tema'] == 'Pedro Navaja' and c.plato(2)['tema'] == s, [c.plato(1), c.plato(2)]); c.cerrar(ver)
+    # Búsquedas guardadas por la versión anterior
+    VIEJA = "()=>localStorage.setItem('ponotra.archivo',JSON.stringify({'pedro navaja|':{t:Date.now()-864e5,r:{cancion:true,temas:[{id:'ped00000001',t:'Pedro Navaja',a:'Willie Colón & Rubén Blades',dur:443}]}},'shakira|':{t:Date.now()-864e5,r:{sigue:null,temas:[1,2,3,4,5,6,7,8,9,10].map(i=>({id:'sha0000000'+i%10,t:'Tema '+i,a:'Shakira',dur:200}))}}}))"
+    api = Buscador(); c = C(api=api, ajustes=LL); c.js(VIEJA); c.pedir('Pedro Navaja'); ver('una guardada de antes, con una sola canción, no tapa las opciones', len(c.opciones()) == 7 and busq(api) == 1, c.opciones()); c.pedir('shakira'); ver('una de artista guardada de antes sirve sin gastar búsqueda', len(c.opciones()) == 8 and busq(api) == 1 and c.opciones()[0][1] == 'Shakira', c.opciones()[:1]); c.js(VIEJA); api.falla = (403, {'error': {'code': 403, 'errors': [{'reason': 'quotaExceeded'}]}}); c.pedir('Pedro Navaja'); ver('sin búsquedas disponibles, ofrece al menos la guardada', len(c.opciones()) == 1, [c.opciones(), c.dice()]); c.cerrar(ver)
+    # Dos búsquedas seguidas: vale la última
+    c = C(api=Buscador(), ajustes=LL); c.js("()=>{const f=fetch;let n=0;window.fetch=async(...a)=>{if(String(a[0]).includes('/search')&&!n++)await new Promise(r=>setTimeout(r,900));return f(...a)}}"); c.pedir('Pedro Navaja', 100); c.pedir('Luis Fonsi', 1500); ver('si buscas otra cosa enseguida, quedan las opciones de la última', c.g.inner_text('#opTitulo') == 'Luis Fonsi' and 'Fonsi' in c.opciones()[0][0], c.opciones()[:1]); c.cerrar(ver)
+    # Por voz
+    c = C(w=390, h=760, cel=True, api=Buscador(), ajustes=LL); c.g.add_init_script(MIC); c.g.reload(); c.esperar(250); c.ritmo('Salsa'); s = c.plato(2)['tema']; c.js("window.__guion={r:[['ponme Luis Fonsi']]}"); c.g.click('#mic'); c.esperar(1300); ver('por voz salen las mismas opciones, con «Poner varias»', len(c.opciones()) == 8 and c.g.is_visible('#opVarias') and c.plato(2)['tema'] == s and c.modo() == 'sonando', c.dice()); c.cerrar(ver)
+    # Se ve bien y no tapa los videos
+    M = """()=>{const R=e=>document.querySelector(e).getBoundingClientRect(),z=R('#pista'),v=R('.plato.vivo .video'),f=R('#pedido'),o=R('#opciones'),l=document.querySelector('#opLista'),L=l.getBoundingClientRect();let t=0;
+      for(let i=1;i<10;i++)for(let j=1;j<10;j++){const x=v.left+v.width*i/10,y=v.top+v.height*j/10;if(y<z.top+1||y>z.bottom-1)continue;const e=document.elementFromPoint(x,y);if(!e||!e.closest('.plato.vivo .video'))t++}
+      return {video:Math.round(100*(Math.min(v.bottom,z.bottom)-Math.max(v.top,z.top))/v.height),px:[v.width,v.height],tapa:t,debajo:o.top>=f.bottom-1,cabe:o.bottom<=innerHeight+1&&f.top>=z.bottom-1&&L.height>=68,lista:Math.round(L.height),
+        lado:document.documentElement.scrollWidth<=innerWidth&&l.scrollWidth<=l.clientWidth,toca:['#opCerrar','#opVarias','#texto','#pedir'].every(q=>{const b=R(q),e=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);return b.height>=44&&b.left>=0&&b.right<=innerWidth&&document.querySelector(q).contains(e)}),filas:[...l.querySelectorAll('button')].every(b=>b.scrollWidth<=b.clientWidth&&b.getBoundingClientRect().height>=44)}}"""
+    for n, w, h, cel in [('celular chico', 360, 640, 1), ('celular', 390, 760, 1), ('celular acostado', 844, 390, 1), ('tableta', 800, 1180, 1), ('laptop', 1280, 620, 0), ('monitor', 1440, 800, 0), ('tele', 1920, 1080, 0)]:
+        c = C(w=w, h=h, cel=bool(cel), api=Buscador(), ajustes={**LL, 'mezcla': 2}); c.ritmo('Salsa'); c.pedir('Luis Fonsi'); r = c.js(M); minimo = 65 if h < 480 else 99
+        ver(n + ': la lista va debajo del cuadro, cabe y se puede tocar', r['debajo'] and r['cabe'] and r['lado'] and r['toca'] and r['filas'], r); ver(n + ': no tapa el video que suena', r['tapa'] == 0 and r['video'] >= minimo and min(r['px']) >= 200, r)
+        c.tocar(8); ver(n + ': se llega hasta la última', c.opciones()[7][3] == 'Próxima', c.dice()); c.js("document.querySelector('#pista').scrollTop=0"); c.js("document.querySelector('#mezclar').click()"); c.hasta('mezclando'); c.hasta('sonando'); c.esperar(300); r = c.js(M); ver(n + ': al pasar al otro plato, el video sigue a la vista', r['tapa'] == 0 and r['video'] >= 60, r); c.g.click('#opCerrar'); ver(n + ': al cerrar todo vuelve a su lugar', c.js("!('opciones' in document.body.dataset)") and c.g.is_visible('header')); c.cerrar(ver)
+    c = C(w=360, h=640, cel=True, api=Buscador(), ajustes=LL); c.pedir('Luis Fonsi'); ver('en la portada también cabe', c.g.is_visible('#opCerrar') and c.js("document.querySelector('#opCerrar').getBoundingClientRect().right<=innerWidth&&document.querySelector('#opLista').getBoundingClientRect().height>=140"))
+    c.g.set_viewport_size({'width': 360, 'height': 360}); c.esperar(100); ver('con el teclado abierto se puede seguir escribiendo', c.js("()=>{const b=document.querySelector('#texto').getBoundingClientRect();return b.top>=0&&b.bottom<=innerHeight&&document.querySelector('#texto').contains(document.elementFromPoint(b.left+50,b.top+20))}")); c.cerrar(ver)
+
+def p18(C, ver):
+    "Las opciones en la consola del segundo monitor"
+    c = C(api=Buscador(), ajustes={'clave': 'buena'}); c.g.add_init_script(DOS); c.g.reload(); c.esperar(300); c.ritmo('Salsa')
+    with c.c.expect_page() as e: c.g.click('#grande')
+    w = e.value; w.on('pageerror', lambda x: c.err.append(str(x))); w.set_viewport_size({'width': 1280, 'height': 640}); c.esperar(500); video = "()=>{const b=document.querySelector('#plato1 .video').getBoundingClientRect();return [b.left,b.top,b.width,b.height]}"; v0, k = c.js(video), len([e for e in c.eventos() if e[1] == 0])
+    w.fill('#texto', 'Luis Fonsi'); w.press('#texto', 'Enter'); c.esperar(500); n = w.locator('#opLista button').count()
+    r = w.evaluate("""()=>{const R=q=>document.querySelector(q).getBoundingClientRect(),l=document.querySelector('#opLista');return {debajo:R('#opciones').top>=R('#pedido').bottom-1,cabe:R('#opciones').bottom<=innerHeight+1&&R('#opLista').height>=130,lado:l.scrollWidth<=l.clientWidth&&document.documentElement.scrollWidth<=innerWidth,toca:['#opVarias','#opCerrar','#texto','#mezclar','#pausa'].map(q=>{const b=R(q);return document.querySelector(q).contains(document.elementFromPoint(b.left+b.width/2,b.top+b.height/2))}),zona:getComputedStyle(document.querySelector('#opLista')).display}}""")
+    ver('las opciones salen en la consola, debajo del cuadro', n == 8 and r['debajo'] and r['cabe'] and r['lado'], [n, r]); ver('y Mezclar y Pausar quedan a mano', all(r['toca']), r['toca']); ver('allá los videos no cambian', c.js(video) == v0 and not c.g.is_visible('#opciones'), c.js(video))
+    w.click('#opLista li:nth-child(2) button'); c.esperar(400); ver('tocar una la deja de próxima sin cortar', 'es la próxima' in w.inner_text('#dj') and w.inner_text('#opLista li:nth-child(2) b') == 'Próxima' and len([e for e in c.eventos() if e[1] == 0]) == k and c.modo() == 'sonando', w.inner_text('#dj'))
+    w.close(); c.esperar(500); ver('si cierras la consola, la lista vuelve con los controles', c.js("document.querySelectorAll('#opLista button').length") == 8 and c.js("'opciones' in document.body.dataset")); c.g.click('#salir'); c.esperar(300)
+    with c.c.expect_page() as e: c.g.click('#grande')
+    w = e.value; w.set_viewport_size({'width': 1280, 'height': 640}); c.esperar(500); ver('y al abrirla otra vez, sigue la lista', w.is_visible('#opLista')); w.click('#opCerrar'); c.esperar(100); ver('«Cerrar» la quita', not w.is_visible('#opciones') and w.evaluate("!('opciones' in document.body.dataset)")); c.cerrar(ver)
+
 def main():
     global CARPETA
     a = sys.argv[1:]; v = '-v' in a; partes = {int(x) for x in a if x.isdigit()}; arch = [Path(x) for x in a if x.endswith(('.html', '.htm'))]
     if not arch: arch = sorted(Path('.').glob('pon-otra-v*.html'), key=lambda f: int(re.search(r'v(\d+)', f.name)[1]))[-1:]
-    if not arch: sys.exit('Dime qué archivo probar: python3 pruebas.py pon-otra-v10.html')
+    if not arch: sys.exit('Dime qué archivo probar: python3 pruebas.py pon-otra-v11.html')
     CARPETA = arch[0].resolve().parent; html = arch[0].read_text('utf-8'); html, n = re.subn(r'\}\s*</script>\s*</body>', lambda _: GANCHO + '\n}\n</script>\n</body>', html); assert n == 1, 'No encontré el final del código para enganchar las pruebas'
     print('Probando', arch[0].name); bien, mal = 0, []
     with sync_playwright() as p:
         nav = abrir_navegador(p)
-        for i, f in enumerate((p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16), 1):
+        for i, f in enumerate((p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18), 1):
             if partes and i not in partes: continue
             print(f'{i}. {f.__doc__}', flush=True)
             def ver(nombre, ok, det=''):

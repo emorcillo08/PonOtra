@@ -1,12 +1,14 @@
 <!DOCTYPE html>
 <html lang="es">
 <!--
-  PON OTRA BY MUNDI, versión 10 (24 dic 2026)
+  PON OTRA BY MUNDI, versión 11 (29 dic 2026)
   App de DJ con videos de YouTube. Todo está en este archivo: el aspecto (CSS), la pantalla (HTML)
   y el código (JavaScript, en 13 secciones numeradas). Solo van aparte los datos para instalarla
   (manifest.webmanifest) y sus íconos (carpeta icons), porque Android los pide como archivos.
 
   HISTORIAL
+  v11 29 dic 2026  Al buscar una canción, un artista o un estilo (escrito o por voz) salen hasta 8 opciones
+                   y tú eliges. «Poner varias» hace lo de antes. No gasta búsquedas de más.
   v10 24 dic 2026  Si siete videos seguidos no arrancan y quedan canciones, avisa que revises la conexión en
                    vez de decir que se acabó la fila. Las que solo tardaron ya no se pierden.
   v9  24 dic 2026  Con dos monitores, Pantalla completa manda los videos al otro y deja una consola en la
@@ -29,6 +31,7 @@
                    con clave propia y 78 canciones de arranque.
 
   PENDIENTE DE PROBAR
+  - La lista de opciones con una clave real de Google: que salgan versiones en vivo y remix.
   - Quedarse sin internet con YouTube real: que salga el aviso y que Seguir retome la fila.
   - La búsqueda con una clave real de Google.
   - El uso en un celular. En iPhone la web no puede cambiar el volumen, así que la mezcla sale como corte.
@@ -249,6 +252,28 @@ body[data-modo=portada] .generos{display:none}
 #pedir{background:var(--amarillo);padding:0 20px;font-weight:700;font-size:17px}
 #pedido :focus-visible{outline-color:var(--azul)}
 
+/* Las opciones de una búsqueda, debajo del cuadro. El pie crece y la lista se desplaza por dentro:
+   la zona de arriba nunca baja de lo que necesita un video, así que no lo tapa. */
+body[data-opciones]{grid-template-rows:auto minmax(min(max(214px,56.25vw + 4px),36dvh),1fr) auto}
+body[data-opciones] footer{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+body[data-opciones] footer>*{flex:none;margin-block:0}
+body[data-opciones] #opciones{flex:0 1 auto;min-height:0;display:flex;flex-direction:column;max-width:1452px;width:100%;margin:0 auto}
+.op-cab{flex:none;display:flex;align-items:center;gap:14px;padding:2px 6px 8px}
+#opTitulo{flex:1;font:800 19px/1.2 var(--titulo);color:var(--amarillo);padding-bottom:.1em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.op-cab .pintado{flex:none;min-height:44px;padding:0 13px;font-size:15px}
+.op-cab .pintado:not(.fuerte)::before{background:var(--azul)}
+#opLista{list-style:none;min-height:0;overflow:hidden auto;overscroll-behavior:contain;scrollbar-color:#fff8 transparent;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(310px,100%),1fr));gap:0 24px}
+#opLista button{width:100%;height:100%;min-height:68px;display:grid;grid-template-columns:86px minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 4px;text-align:left;border-top:1px solid #ffffff47;outline-offset:-3px}
+#opLista button:active{background:#ffffff24}
+@media (hover:hover){#opLista button:hover{background:#ffffff17}}
+#opLista img{display:block;width:86px;height:48px;object-fit:cover;background:#fff2}
+#opLista strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-weight:650;font-size:15px;line-height:1.2;overflow-wrap:anywhere}
+#opLista span{display:block;font-size:14px;line-height:1.3}
+#opLista .canal{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#opLista .dato{text-align:right;font-variant-numeric:tabular-nums}
+#opLista .dato b{display:block;color:var(--amarillo);font-weight:700}
+@media (max-height:699px){body[data-opciones] .generos{display:none}}
+
 /* Mediano: los platos se ponen lado a lado, con la franja entre los dos */
 @media (min-width:680px){
   body:not([data-modo=portada])::before{content:"";background:linear-gradient(90deg,var(--a) 0 calc(50% - 7px),var(--amarillo) 0 calc(50% + 4px),var(--papel) 0 calc(50% + 7px),var(--b) 0)}
@@ -277,6 +302,7 @@ body[data-modo=portada] .generos{display:none}
   .fila ol{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 40px}
   .fila li:nth-child(2){border-top:0}
   footer{padding:11px 24px 14px}
+  body[data-opciones]{grid-template-rows:auto minmax(42dvh,1fr) auto}
   .generos{flex-wrap:wrap;overflow:visible}
 }
 /* Ancho: la mesa queda en medio y la franja la cruza durante la mezcla */
@@ -297,6 +323,11 @@ body[data-modo=portada] .generos{display:none}
   #ajustes h2,#ajustes>div>.nota{grid-column:1/-1}
 }
 @media (min-width:1080px) and (max-height:800px){.video{aspect-ratio:auto;height:max(200px,38vh)}}
+
+@media (max-height:480px){
+  body[data-opciones]{grid-template-rows:minmax(36dvh,1fr) auto}
+  body[data-opciones] header{display:none}
+}
 
 /* Pantalla completa: se agranda la cabina entera, no un solo video. Así el video grande siempre es el
    que suena. El que espera queda al lado, fuera de la vista y en pausa; en la mezcla a mano se ven los dos. */
@@ -471,12 +502,20 @@ body[data-modo=portada] #grande{display:none}
     <button type="button" id="mic" aria-label="Pedir con la voz" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></button>
     <button id="pedir">Pedir</button>
   </form>
+  <section id="opciones" aria-label="Opciones para elegir" hidden>
+    <div class="op-cab">
+      <p id="opTitulo"></p>
+      <button class="pintado fuerte" id="opVarias">Poner varias</button>
+      <button class="pintado" id="opCerrar">Cerrar</button>
+    </div>
+    <ol id="opLista"></ol>
+  </section>
 </footer>
 
 <script>
 'use strict';
 {
-const VERSION = 10;       // súbelo en cada entrega, junto con el historial de arriba
+const VERSION = 11;       // súbelo en cada entrega, junto con el historial de arriba
 
 /* ==================================================================
    1. MÚSICA DE ARRANQUE
@@ -616,6 +655,7 @@ let fila = [];           // lo que viene después del plato en espera
 let estilo = null;       // el ritmo que se está poniendo
 let recientes = memoria.leer('recientes', []);
 let fader = 0, oido = 0, cargandoEntrada = false, enMano = null;   // oido: por dónde va el volumen; fader: por dónde va el control
+let opciones = null, turno = 0;      // la lista de opciones abierta, y el número de la última búsqueda
 let foco = 0;            // qué plato se ve en pantalla completa
 let agachado = 1, mezclaEnCurso = null, dictando = false, cuentaEstilos = 0;
 
@@ -1222,24 +1262,90 @@ async function pedir(texto) {
     case 'seguir': if (modo === 'pausado') pausar(); return;
     case 'volumen': ponerVolumen(entre(ajustes.volumen + o.v, 0, 100)); return decir('Volumen en ' + ajustes.volumen + '.');
     case 'vaciar': fila = []; estilo = null; if (sigue().tema && modo !== 'mezclando' && modo !== 'cambiando') sigue().tema = null; pintar(); guardarSesion(); return decir('Fila vacía. Esta termina y espero tu próximo pedido.');
-    case 'enlace': return pedirEnlace(o.id);
-    case 'lista': return pedirLista(o.id);
   }
+  const yo = ++turno; cerrarOpciones();                    // otra búsqueda cierra las opciones de la anterior
+  if (o.que === 'enlace') return pedirEnlace(o.id);
+  if (o.que === 'lista') return pedirLista(o.id);
   if (!o.texto) return decir('¿Qué pongo? Dime un ritmo, un artista o una canción.');
   const n = norm(o.texto), exacto = deRitmo(o.texto) || (palabras(n).length < 4 && VARIADO.es.test(n) && VARIADO), ambiente = AMBIENTES.find(x => x.es.test(n));
   if (exacto) return pedirGenero(exacto);
   if (!ajustes.clave) return ambiente?.sinClave ? pedirGenero(deRitmo(ambiente.sinClave)) : pedirLocal(o.texto);
   decir(`Buscando «${o.texto}»…`);
   const consulta = ambiente?.busca || o.texto;
-  let r; try { r = await buscar(consulta); } catch (e) {
+  let r; try { r = await buscar(consulta, '', true); } catch (e) {
+    if (yo !== turno) return;
     if (e.message === 'cuota') { const l = local(o.texto); if (l) { usarLocal(l, o.texto); return decir(queDijo(e) + ' Mientras, pongo de la música de arranque.', true); } }
     return decir(queDijo(e), true);
   }
+  if (yo !== turno) return;                                // ya pidieron otra cosa
   if (!r.temas.length) return decir(`YouTube no me dio canciones para «${o.texto}». Prueba con el nombre del artista o del ritmo.`, true);
-  if (r.cancion) return pedirCancion({...r.temas[0], r: ritmoPorTexto(o.texto)});
-  const ritmo = ambiente?.ritmo || ritmoPorTexto(o.texto); let pagina = r.sigue;
-  ponerEstilo({nombre: o.texto, ritmo, temas: r.temas.map(t => ({...t, r: ritmo})), mas: async () => { if (!pagina) return null; const x = await buscar(consulta, pagina); pagina = x.sigue; return x.temas.map(t => ({...t, r: ritmo})); }});
-  avisarEstilo(o.texto);
+  const ritmo = ambiente?.ritmo || ritmoPorTexto(o.texto);
+  mostrarOpciones(o.texto, (r.opciones || r.temas.slice(0, MAX_OPCIONES)).map(t => ({...t, r: ritmo})), r.cancion ? null : () => estiloDeBusqueda(o.texto, consulta, r, ritmo));
+}
+/* Pone de fondo lo que trajo una búsqueda. Solo busca más cuando la reserva se acaba. */
+function estiloDeBusqueda(nombre, consulta, r, ritmo) {
+  let pagina = r.sigue, corta = r.corta; const conRitmo = x => x.temas.map(t => ({...t, r: ritmo}));
+  ponerEstilo({nombre, ritmo, temas: conRitmo(r), mas: async () => {
+    if (corta) { corta = false; return conRitmo(await buscar(consulta)); }
+    if (!pagina) return null;
+    const x = await buscar(consulta, pagina); pagina = x.sigue; return conRitmo(x);
+  }});
+}
+
+/* ------- Las opciones de una búsqueda: tú eliges ------- */
+const MAX_OPCIONES = 8;
+const parado = () => modo === 'portada' || modo === 'terminado';
+function mostrarOpciones(nombre, temas, varias) {
+  opciones = {temas, varias, elegidas: new Set()};
+  $('#opTitulo').textContent = nombre; $('#opVarias').hidden = !varias;
+  $('#opVarias').onclick = () => { fx.iniciar(); varias(); avisarEstilo(nombre); };
+  $('#opLista').replaceChildren(...temas.map(t => {
+    const li = document.createElement('li'), b = document.createElement('button'), im = new Image(86, 48), tx = document.createElement('div'), s = document.createElement('strong'), c = document.createElement('span'), d = document.createElement('span');
+    im.src = `https://i.ytimg.com/vi/${t.id}/mqdefault.jpg`; im.alt = ''; s.textContent = t.titulo || t.t; c.className = 'canal'; c.textContent = t.canal || t.a; d.className = 'dato';
+    d.append(reloj4(t.dur), document.createElement('b')); b.dataset.id = t.id; b.onclick = () => elegir(t);
+    tx.append(s, c); b.append(im, tx, d); li.append(b); return li;
+  }));
+  $('#opciones').hidden = false; for (const d of [document, consola?.document]) if (d) d.body.dataset.opciones = '';
+  $('#opLista').scrollTop = 0; pintarOpciones();
+  if (!consola && modo !== 'portada') suena().caja.querySelector('.video').scrollIntoView({block: 'nearest', behavior: 'instant'});      // la zona de arriba se achicó: que se siga viendo el que suena
+  decir(parado() ? 'Toca la que quieras y arranco con esa.' : 'Toca las que quieras. Entran sin cortar la que suena.');
+}
+function cerrarOpciones() {
+  if (!opciones) return;
+  opciones = null; $('#opciones').hidden = true; $('#opLista').replaceChildren();
+  for (const d of [document, consola?.document]) if (d) delete d.body.dataset.opciones;
+}
+/* Al lado de cada opción, por dónde va: suena, es la próxima o espera en la fila. */
+function pintarOpciones() {
+  if (!opciones) return;
+  for (const b of $('#opLista').querySelectorAll('button')) {
+    const id = b.dataset.id;
+    b.querySelector('b').textContent = parado() ? '' : suena().tema?.id === id ? 'Suena' : sigue().tema?.id === id ? (modo === 'sonando' || modo === 'pausado' ? 'Próxima' : 'Entra') : fila.some(t => t.id === id && t.pedido) ? 'En la fila' : '';
+  }
+}
+/* La primera que tocas pasa a ser la próxima; las demás de la misma lista van detrás, en el orden en que las tocas. */
+function elegir(t) {
+  fx.iniciar();
+  const {elegidas, varias} = opciones, p = sigue(), a = p.tema, tema = {...t, pedido: true};
+  if (parado()) {
+    if (a?.id === t.id) p.tema = null;
+    if (!estilo) { if (varias) varias(); else seguirCon(t); }      // con qué sigue después: lo que ya trajo la búsqueda
+    fila = [tema, ...fila.filter(x => x.id !== t.id)]; elegidas.add(t.id);
+    decir(`Arranco con «${t.t}».`); return arrancar();
+  }
+  if (suena().tema?.id === t.id) return decir(`«${t.t}» es la que está sonando.`);
+  const quieto = modo === 'sonando' || modo === 'pausado';
+  if (a?.id === t.id) { a.pedido = true; elegidas.add(t.id); pintar(); return decir(quieto ? `«${t.t}» ya es la próxima.` : `«${t.t}» ya está entrando.`); }
+  if (elegidas.has(t.id) && fila.some(x => x.id === t.id && x.pedido)) return decir(`«${t.t}» ya está en la fila.`);
+  fila = fila.filter(x => x.id !== t.id);
+  let i = 0, tras = a && (elegidas.has(a.id) || !quieto) ? a : null;
+  if (quieto && a && !tras) { fila.unshift(a); p.montar(tema).catch(() => {}); }      // la que esperaba queda justo después
+  else {
+    while (elegidas.has(fila[i]?.id)) tras = fila[i++];
+    fila.splice(i, 0, tema); if (quieto && !a) preparar().catch(() => {});
+  }
+  elegidas.add(t.id); pintar(); guardarSesion();
+  decir(tras ? `Listo: «${t.t}» va después de «${tras.t}».` : `Listo: «${t.t}» es la próxima.`);
 }
 function avisarEstilo(nombre) {
   if (modo === 'portada' || modo === 'terminado') { decir(`Arranco con ${nombre}.`); return arrancar(); }
@@ -1339,24 +1445,48 @@ function horaDeRenovar() {                // la cuota se renueva a medianoche de
 function contarBusqueda() { const c = memoria.leer('busquedas', {}); const d = diaPacifico(); memoria.guardar('busquedas', {d, n: c.d === d ? c.n + 1 : 1}); pintarClave(); }
 
 const FUERA = ' -karaoke -instrumental -tutorial -reaccion -mix -enganchados -recopilacion';
-async function buscar(texto, pagina = '') {
-  const llave = norm(texto) + '|' + pagina, archivo = memoria.leer('archivo', {}), ya = archivo[llave];
-  if (ya && Date.now() - ya.t < 6048e5) return ya.r;      // una semana
+/* paraElegir: la pide la lista de opciones, que se arregla con una sola búsqueda aunque traiga pocas ("corta");
+   lo que falte se busca después, y solo si se va a poner de fondo. */
+async function buscar(texto, pagina = '', paraElegir = false) {
+  const llave = norm(texto) + '|' + pagina, archivo = memoria.leer('archivo', {}), ya = archivo[llave], guardada = ya && Date.now() - ya.t < 6048e5 ? ya.r : null;      // una semana
+  /* Hasta la v10 se guardaba una sola canción: para elegir no sirve y se busca otra vez. */
+  if (guardada && (paraElegir ? !guardada.cancion || guardada.opciones : !guardada.corta)) return guardada;
   const traer = async mas => {
     contarBusqueda();
     const j = await api('search', {part: 'snippet', type: 'video', videoCategoryId: 10, videoEmbeddable: 'true', videoSyndicated: 'true', maxResults: 50, regionCode: REGION, q: texto + FUERA, fields: 'nextPageToken,items/id/videoId', ...(pagina && {pageToken: pagina}), ...mas});
     return {sigue: j.nextPageToken || null, temas: await detalles((j.items || []).map(i => i.id.videoId), false, texto)};
   };
-  let r = await traer({});
-  const c = parecidas(texto, r.temas);
+  let r = guardada?.corta ? {...guardada} : null;
+  if (!r) try { r = await traer({}); } catch (e) { if (guardada) return guardada; throw e; }      // sin cuota o sin internet, al menos la que había
+  let todos = r.temas; const c = r.corta ? null : parecidas(texto, todos);
   if (c) r = {cancion: true, temas: [c]};
   else {
-    r.temas = sinRepetir(r.temas);
-    if (r.temas.length < 10 && !pagina) { const x = await traer({videoDuration: 'medium'}).catch(() => ({temas: []})); r.temas = sinRepetir([...r.temas, ...x.temas]); }
+    delete r.corta; r.temas = sinRepetir(todos);
+    if (r.temas.length < 10 && !pagina) {
+      if (paraElegir && r.temas.length) r.corta = true;
+      else { const x = await traer({videoDuration: 'medium'}).catch(() => ({temas: []})); todos = [...todos, ...x.temas]; r.temas = sinRepetir(todos); }
+    }
   }
+  r.opciones ||= opcionesDe(texto, todos, c);
   archivo[llave] = {t: Date.now(), r};
   const viejas = Object.keys(archivo).sort((a, b) => archivo[a].t - archivo[b].t); while (viejas.length > 40) delete archivo[viejas.shift()];
   memoria.guardar('archivo', archivo);
+  return r;
+}
+/* Las que se ofrecen para elegir. Si pidieron una canción, primero las que más palabras del pedido tienen;
+   si no, primero las del artista pedido y sin repetir canción. Una en vivo y un remix entran siempre que existan. */
+const VERSIONES = [/\b(en vivo|ao vivo|live|concierto|acustic[ao]|unplugged)\b/, /\bremix\b/];
+function opcionesDe(texto, temas, cancion) {
+  const q = palabras(texto).filter(w => !VACIAS.has(w)), es = (re, t) => re.test(norm(t.titulo));
+  const tiene = t => { const b = new Set(palabras(cancion ? `${t.t} ${t.a} ${t.titulo}` : t.a)), n = q.filter(w => b.has(w)).length; return cancion ? n : +(n === q.length); };
+  const unicas = cancion ? temas : sinRepetir(temas), orden = [...unicas, ...temas.filter(t => !unicas.includes(t))].map(t => ({t, n: tiene(t), u: unicas.includes(t)})).sort((a, b) => b.u - a.u || b.n - a.n).map(x => x.t);
+  const r = orden.slice(0, MAX_OPCIONES);
+  for (const re of VERSIONES) {
+    if (r.some(t => es(re, t))) continue;
+    const v = orden.find(t => es(re, t) && (!cancion || misma(cancion, t))); if (!v) continue;
+    if (r.length >= MAX_OPCIONES) r.splice(r.findLastIndex(t => !VERSIONES.some(x => es(x, t))), 1);
+    r.push(v);
+  }
   return r;
 }
 /* Pide duración y permisos, y deja solo canciones sueltas que se puedan poner. */
@@ -1379,7 +1509,8 @@ async function detalles(ids, tal, texto = '') {
     if (!tal && NO_VA.test(n) && !NO_VA.test(norm(texto))) return null;
     if (/\bremix\b/.test(n)) p -= 6;
     const {seguro, ...ta} = partir(titulo, canal); if (!seguro) p -= 7;          // primero lo que sube el propio artista
-    return {id, ...ta, dur, p};
+    const caja = document.createElement('textarea'); caja.innerHTML = titulo;
+    return {id, ...ta, dur, titulo: caja.value, canal: canal.replace(/ - topic$/i, ''), p};
   }).filter(Boolean).sort((a, b) => tal ? 0 : b.p - a.p).filter(t => tal || t.p > -60).map(({p, ...t}) => t);
 }
 /* De "ARTISTA - Canción (Video Oficial) [4K]" saca artista y canción. */
@@ -1493,6 +1624,7 @@ function pintar() {
     tx.append(s, a); li.append(im, tx, ac); return li;
   }));
   $('#filaVacia').hidden = fila.length > 0;
+  pintarOpciones();
   $('meta[name=theme-color]').content = vivo && modo !== 'portada' ? '#5E0D18' : '#C8102E';
   const c = suena().tema; document.title = c && modo !== 'portada' ? `${c.t}, ${c.a} | Pon Otra by Mundi` : 'Pon Otra by Mundi';
 }
@@ -1512,6 +1644,7 @@ for (const g of [...GENEROS, VARIADO]) {
 $('#pedido').onsubmit = e => { e.preventDefault(); const i = $('#texto'), v = i.value; i.value = ''; if (matchMedia('(pointer:coarse)').matches) i.blur(); pedir(v); };
 $('#mezclar').onclick = () => mezclar();
 $('#pausa').onclick = pausar;
+$('#opCerrar').onclick = cerrarOpciones;
 $('#grande').hidden = !CABINA_GRANDE;
 $('#grande').onclick = async () => {
   /* Con un monitor extendido, el navegador pide permiso una vez para saber dónde está. */
@@ -1540,7 +1673,7 @@ function abrirConsola(w) {
   const mudar = (n, a) => { const h = document.createComment(''); n.before(h); huecos.push([h, n]); a.append(n); };
   d.title = 'Consola | Pon Otra by Mundi'; d.documentElement.lang = 'es';
   for (const n of document.querySelectorAll('link[rel=stylesheet],style')) d.head.append(d.importNode(n, true));
-  d.body.className = 'consola'; d.body.dataset.modo = modo; d.documentElement.style.setProperty('--f', fader.toFixed(4));
+  d.body.className = 'consola'; d.body.dataset.modo = modo; if (opciones) d.body.dataset.opciones = ''; d.documentElement.style.setProperty('--f', fader.toFixed(4));
   const zona = crear('main'), cabina = crear('section', 'cabina'), lados = platos.map(() => crear('article', 'plato'));
   const partes = ['header', '.mesa', '.efectos', '.fila', '#ajustes', 'footer'].map(q => document.querySelector(q));
   mudar(partes[0], d.body); d.body.append(zona); zona.append(cabina); cabina.append(...lados);
