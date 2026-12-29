@@ -3,13 +3,13 @@
 PRUEBAS DE PON OTRA BY MUNDI, con un YouTube simulado.
 
 Uso (guarda este archivo como pruebas.py):
-    python3 pruebas.py pon-otra-v11.html          muestra solo lo que falla y el total
-    python3 pruebas.py pon-otra-v11.html -v       muestra todo
-    python3 pruebas.py pon-otra-v11.html 3 7      corre solo esas partes
+    python3 pruebas.py pon-otra-v12.html          muestra solo lo que falla y el total
+    python3 pruebas.py pon-otra-v12.html -v       muestra todo
+    python3 pruebas.py pon-otra-v12.html 3 7      corre solo esas partes
 
 Junto al HTML deben estar manifest.webmanifest, la carpeta icons y netlify.toml.
 Necesita Python con playwright y un Chrome o Chromium. No usa internet.
-Si la parte 15 o la 18 se detiene, dile cuál Chrome usar: CHROME=/ruta/al/chrome python3 pruebas.py ...
+Si la parte 15, la 18 o la 19 se detiene, dile cuál Chrome usar: CHROME=/ruta/al/chrome python3 pruebas.py ...
 OJO: aquí YouTube y su buscador son imitaciones. Pasar estas pruebas no demuestra
 que un video real suene ni que la búsqueda real responda igual.
 """
@@ -436,16 +436,38 @@ def p18(C, ver):
     with c.c.expect_page() as e: c.g.click('#grande')
     w = e.value; w.set_viewport_size({'width': 1280, 'height': 640}); c.esperar(500); ver('y al abrirla otra vez, sigue la lista', w.is_visible('#opLista')); w.click('#opCerrar'); c.esperar(100); ver('«Cerrar» la quita', not w.is_visible('#opciones') and w.evaluate("!('opciones' in document.body.dataset)")); c.cerrar(ver)
 
+def p19(C, ver):
+    "El plato que suena se nota: ecualizador"
+    # Por plato: si está encendido, si las barras se movieron en 200 ms, el alto (--n), el color de la barra y el del número
+    M = """async()=>{const F=[...document.querySelectorAll('.ficha')],B=()=>F.map(f=>[...f.querySelectorAll('.ondas i')].map(i=>getComputedStyle(i).transform).join());const a=B();await new Promise(r=>setTimeout(r,200));const b=B();
+      return F.map((f,i)=>({on:f.classList.contains('suena'),mueve:a[i]!==b[i],n:+f.style.getPropertyValue('--n'),barra:getComputedStyle(f.querySelector('.ondas i')).backgroundColor,num:getComputedStyle(f.querySelector('.num')).color}))}"""
+    AM = 'rgb(255, 203, 5)'; vivo = lambda x: x['on'] and x['mueve'] and x['barra'] == x['num'] == AM; quieto = lambda x: not x['on'] and not x['mueve'] and AM not in (x['barra'], x['num'])
+    c = C(ajustes={'mezcla': 4}); c.ritmo('Salsa'); a, b = c.js(M); ver('salta solo en el plato que suena', vivo(a) and quieto(b), [a, b])
+    c.g.click('#pausa'); c.esperar(600); a, b = c.js(M); ver('en pausa se queda quieto', quieto(a) and quieto(b), [a, b]); c.g.click('#pausa'); c.hasta('sonando'); c.esperar(200); ver('al seguir vuelve a saltar', vivo(c.js(M)[0]))
+    c.g.click('#mezclar'); c.hasta('mezclando'); c.g.wait_for_function('()=>+document.querySelector("#fader").value>150'); a, b = c.js(M); c.g.wait_for_function('()=>+document.querySelector("#fader").value>800'); d, e = c.js(M)
+    ver('en la mezcla saltan los dos', all(map(vivo, (a, b, d, e))), [a, b, d, e]); ver('y uno baja mientras el otro sube', d['n'] < a['n'] and e['n'] > b['n'], [a['n'], d['n'], b['n'], e['n']])
+    c.hasta('sonando'); c.esperar(300); a, b = c.js(M); ver('después queda solo el que entró', quieto(a) and vivo(b) and b['n'] == 1, [a, b]); c.cerrar(ver)
+    c = C(cfg={'dur': 16}); c.ritmo('Salsa'); c.hasta('cambiando'); c.g.evaluate("()=>{window.__dos=0;const k=setInterval(()=>{if(document.querySelectorAll('.ficha.suena').length>1)__dos++},30)}"); c.hasta('sonando'); c.esperar(300); a, b = c.js(M); ver('en el cambio automático pasa de uno al otro, nunca los dos', c.js('__dos') == 0 and quieto(a) and vivo(b), [c.js('__dos'), a, b]); c.cerrar(ver)
+    c = C(cfg={'bloquear': 'todos'}); c.g.click('#pared button:has-text("Salsa")'); c.hasta('pausado'); c.esperar(300); ver('si el video no arrancó, no finge que suena', all(map(quieto, c.js(M)))); c.cerrar(ver)
+    c = C(); c.g.emulate_media(reduced_motion='reduce'); c.ritmo('Salsa'); a, b = c.js(M); ver('con las animaciones apagadas en el aparato, se distingue igual', a['on'] and not a['mueve'] and a['barra'] == AM and not b['on'], [a, b]); c.cerrar(ver)
+    T = """()=>{const v=[...document.querySelectorAll('.video')].map(e=>e.getBoundingClientRect()),o=[...document.querySelectorAll('.ondas')].map(e=>e.getBoundingClientRect());return {tapa:v.some(a=>o.some(b=>a.left<b.right&&b.left<a.right&&a.top<b.bottom-1&&b.top<a.bottom-1)),cabe:document.documentElement.scrollWidth<=innerWidth&&o.every(b=>b.left>=0&&b.right<=innerWidth&&b.width>120),video:Math.min(...v.map(a=>Math.min(a.width,a.height)))}}"""
+    for n, w, h in (('celular chico', 360, 640), ('tableta', 800, 1180), ('laptop', 1280, 620), ('tele', 1920, 1080)):
+        c = C(w=w, h=h, cel=w < 1000); c.ritmo('Salsa'); r = c.js(T); ver(n + ': cabe y no tapa los videos', not r['tapa'] and r['cabe'] and r['video'] >= 200, r); c.cerrar(ver)
+    c = C(ajustes={'mezcla': 2}); c.g.add_init_script(DOS); c.g.reload(); c.esperar(300); c.ritmo('Salsa')
+    with c.c.expect_page() as e: c.g.click('#grande')
+    w = e.value; w.set_viewport_size({'width': 1280, 'height': 640}); c.esperar(500); a, b = w.evaluate(M); ver('en la consola también salta el que suena', vivo(a) and quieto(b) and w.is_visible('.suena .ondas'), [a, b]); ver('y en el otro monitor solo se ven los videos', c.js("document.querySelectorAll('.cabina .ondas').length") == 0)
+    w.click('#mezclar'); c.hasta('mezclando'); c.hasta('sonando'); c.esperar(300); a, b = w.evaluate(M); ver('al mezclar desde la consola pasa al otro', quieto(a) and vivo(b), [a, b]); w.close(); c.esperar(500); c.g.click('#salir'); c.esperar(400); a, b = c.js(M); ver('al cerrar la consola y salir sigue bien', quieto(a) and vivo(b), [a, b]); c.cerrar(ver)
+
 def main():
     global CARPETA
     a = sys.argv[1:]; v = '-v' in a; partes = {int(x) for x in a if x.isdigit()}; arch = [Path(x) for x in a if x.endswith(('.html', '.htm'))]
     if not arch: arch = sorted(Path('.').glob('pon-otra-v*.html'), key=lambda f: int(re.search(r'v(\d+)', f.name)[1]))[-1:]
-    if not arch: sys.exit('Dime qué archivo probar: python3 pruebas.py pon-otra-v11.html')
+    if not arch: sys.exit('Dime qué archivo probar: python3 pruebas.py pon-otra-v12.html')
     CARPETA = arch[0].resolve().parent; html = arch[0].read_text('utf-8'); html, n = re.subn(r'\}\s*</script>\s*</body>', lambda _: GANCHO + '\n}\n</script>\n</body>', html); assert n == 1, 'No encontré el final del código para enganchar las pruebas'
     print('Probando', arch[0].name); bien, mal = 0, []
     with sync_playwright() as p:
         nav = abrir_navegador(p)
-        for i, f in enumerate((p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18), 1):
+        for i, f in enumerate((p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19), 1):
             if partes and i not in partes: continue
             print(f'{i}. {f.__doc__}', flush=True)
             def ver(nombre, ok, det=''):

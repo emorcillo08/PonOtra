@@ -1,12 +1,14 @@
 <!DOCTYPE html>
 <html lang="es">
 <!--
-  PON OTRA BY MUNDI, versión 11 (29 dic 2026)
+  PON OTRA BY MUNDI, versión 12 (29 dic 2026)
   App de DJ con videos de YouTube. Todo está en este archivo: el aspecto (CSS), la pantalla (HTML)
   y el código (JavaScript, en 13 secciones numeradas). Solo van aparte los datos para instalarla
   (manifest.webmanifest) y sus íconos (carpeta icons), porque Android los pide como archivos.
 
   HISTORIAL
+  v12 29 dic 2026  El plato que suena se nota a primera vista: barras de ecualizador que saltan y número en
+                   amarillo. En la mezcla suben y bajan con cada volumen, y en pausa se quedan quietas.
   v11 29 dic 2026  Al buscar una canción, un artista o un estilo (escrito o por voz) salen hasta 8 opciones
                    y tú eliges. «Poner varias» hace lo de antes. No gasta búsquedas de más.
   v10 24 dic 2026  Si siete videos seguidos no arrancan y quedan canciones, avisa que revises la conexión en
@@ -31,6 +33,7 @@
                    con clave propia y 78 canciones de arranque.
 
   PENDIENTE DE PROBAR
+  - Las barras del plato que suena con YouTube real, en la consola y en un celular.
   - La lista de opciones con una clave real de Google: que salgan versiones en vivo y remix.
   - Quedarse sin internet con YouTube real: que salga el aviso y que Seguir retome la fila.
   - La búsqueda con una clave real de Google.
@@ -152,6 +155,21 @@ body:not([data-modo=portada]) .portada,body[data-modo=portada] :is(.cabina,.fila
 .avance i{display:block;height:100%;width:0;background:var(--amarillo)}
 body:not([data-modo=mezclando]) .plato:not(.vivo) .num{opacity:.72}
 .plato:not(.vivo) .avance{visibility:hidden}
+/* El ecualizador: salta solo en el plato que de verdad está sonando. YouTube no deja leer el audio,
+   así que el salto es un dibujo; el alto (--n) sí sigue al volumen de cada plato en la mezcla. */
+.ondas{grid-column:1/-1;display:flex;gap:3px;height:24px;margin-bottom:5px;transform-origin:bottom;transform:skewX(-9deg) scaleY(.13);opacity:.45;transition:transform .3s ease-out,opacity .3s}
+.ondas i{flex:1;background:var(--papel);transform:scaleY(.62);transform-origin:bottom;animation:salto 1.1s ease-in-out infinite alternate paused}
+.ondas i:nth-child(3n+2){transform:scaleY(.9);animation-name:salto2;animation-duration:.83s}
+.ondas i:nth-child(5n+3){transform:scaleY(.4);animation-name:salto3;animation-duration:1.37s}
+.ondas i:nth-child(2n){animation-delay:-.7s}
+.ondas i:nth-child(7n+4){animation-delay:-1.9s}
+.ondas i:nth-child(4n+1){animation-delay:-2.6s}
+.suena .ondas{transform:skewX(-9deg) scaleY(var(--n,1));opacity:1}
+.suena .ondas i{background:var(--amarillo);animation-play-state:running}
+.suena .num{color:var(--amarillo)}
+@keyframes salto{0%{transform:scaleY(.18)}22%{transform:scaleY(.8)}40%{transform:scaleY(.35)}63%{transform:scaleY(1)}82%{transform:scaleY(.5)}100%{transform:scaleY(.72)}}
+@keyframes salto2{0%{transform:scaleY(1)}28%{transform:scaleY(.3)}52%{transform:scaleY(.85)}74%{transform:scaleY(.2)}100%{transform:scaleY(.65)}}
+@keyframes salto3{0%{transform:scaleY(.3)}18%{transform:scaleY(.6)}37%{transform:scaleY(.15)}58%{transform:scaleY(.9)}79%{transform:scaleY(.4)}100%{transform:scaleY(1)}}
 
 /* La mesa: mezclar, pausar y el mezclador */
 .mesa{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:12px 20px 10px;align-items:center;background:var(--amarillo);color:var(--tinta)}
@@ -296,6 +314,7 @@ body[data-opciones] #opciones{flex:0 1 auto;min-height:0;display:flex;flex-direc
   .efectos{grid-row:3;grid-column:1/-1;width:min(640px,100%);margin:auto;padding:10px 8px;gap:16px}
   .ficha{padding:10px 2px 8px;gap:2px 16px;min-height:72px}
   .num{font-size:50px}
+  .ondas{height:36px;gap:5px;margin-bottom:8px}
   .tema{font-size:25px}
   .artista,.tiempo{font-size:16px}
   .fila{padding-block:22px 34px;padding-inline:max(24px,(100% - 1452px)/2)}
@@ -402,6 +421,7 @@ body[data-modo=portada] #grande{display:none}
       <div class="video"><div id="video1"></div></div>
       <div class="avance"><i></i></div>
       <div class="ficha">
+        <div class="ondas" aria-hidden="true"></div>
         <div class="lado"><span class="num" aria-hidden="true">1</span><span class="rol"></span></div>
         <div><span class="tema"></span><span class="artista"></span></div>
         <div class="tiempo"></div>
@@ -424,6 +444,7 @@ body[data-modo=portada] #grande{display:none}
       <div class="video"><div id="video2"></div></div>
       <div class="avance"><i></i></div>
       <div class="ficha">
+        <div class="ondas" aria-hidden="true"></div>
         <div class="lado"><span class="num" aria-hidden="true">2</span><span class="rol"></span></div>
         <div><span class="tema"></span><span class="artista"></span></div>
         <div class="tiempo"></div>
@@ -515,7 +536,7 @@ body[data-modo=portada] #grande{display:none}
 <script>
 'use strict';
 {
-const VERSION = 11;       // súbelo en cada entrega, junto con el historial de arriba
+const VERSION = 12;       // súbelo en cada entrega, junto con el historial de arriba
 
 /* ==================================================================
    1. MÚSICA DE ARRANQUE
@@ -872,7 +893,7 @@ function cargarYouTube() {
 
 class Plato {
   constructor(n) {
-    this.n = n; this.caja = $('#plato' + (n + 1)); this.ficha = this.caja.querySelector('.ficha'); this.yt = null; this.vive = false; this.creando = null;
+    this.n = n; this.caja = $('#plato' + (n + 1)); this.ficha = this.caja.querySelector('.ficha'); this.ficha.querySelector('.ondas').innerHTML = '<i></i>'.repeat(32); this.yt = null; this.vive = false; this.creando = null;
     this.tema = null; this.env = 1; this.estado = -2; this.fallo = null; this.ultimo = -1; this.sonoDesde = 0; this.avisa = null;
   }
   /* Deja un tema listo en el plato, sin que suene. */
@@ -888,7 +909,7 @@ class Plato {
           playerVars: {playsinline: 1, rel: 0, fs: CABINA_GRANDE ? 0 : 1, origin: location.origin},
           events: {
             onReady: () => { this.vive = true; ok(); },
-            onStateChange: e => { this.estado = e.data; this.titular(); if (e.data === 1) this.sonoDesde ||= performance.now(); this.avisa?.(); alCambiarEstado(this, e.data); },
+            onStateChange: e => { this.estado = e.data; fundir(); this.titular(); if (e.data === 1) this.sonoDesde ||= performance.now(); this.avisa?.(); alCambiarEstado(this, e.data); },
             onError: e => { this.fallo = 'error'; this.codigo = e.data; this.avisa?.(); alFallar(this); },
             onAutoplayBlocked: () => { this.fallo ||= 'bloqueado'; this.avisa?.(); }
           }
@@ -960,6 +981,8 @@ function fundir() {
     const v = p.n === vivo;
     const o = modo === 'mezclando' ? (p.n ? Math.sin : Math.cos)(fader * Math.PI / 2) : modo === 'cambiando' ? p.env : +v;
     p.caja.style.setProperty('--o', (modo === 'mezclando' || modo === 'cambiando') && !v ? Math.max(.12, o).toFixed(3) : o.toFixed(3));
+    p.ficha.classList.toggle('suena', p.estado === 1 && !!p.tema && modo !== 'portada');      // el ecualizador
+    p.ficha.style.setProperty('--n', Math.max(.25, o).toFixed(3));
   }
 }
 
